@@ -122,4 +122,84 @@ describe('Fichas de treino', () => {
     expect(renato).toHaveTextContent('Renato Alves')
     expect(renato).toHaveTextContent('Hipertrofia — Bloco 2')
   })
+
+  it('card mostra a versão; nome abre o Ver e o menu tem Editar', async () => {
+    const { user } = await openPage()
+    const ppl = card('Hipertrofia — Push/Pull/Legs + Upper/Lower')
+    expect(ppl).toHaveTextContent('v1')
+    await user.click(within(ppl).getByRole('button', { name: 'Mais ações para Hipertrofia — Push/Pull/Legs + Upper/Lower' }))
+    const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent)
+    expect(items).toEqual(['Editar', 'Duplicar', 'Despublicar', 'Arquivar', 'Excluir — 18 alunos usam; arquive'])
+  })
+
+  it('duplicada nasce rascunho: selo e botão Publicar; publicar sem alunos vira v1', async () => {
+    const { user } = await openPage()
+    await user.click(within(card('Full body iniciante')).getByRole('button', { name: 'Duplicar Full body iniciante' }))
+    const copy = await screen.findByRole('article', { name: 'Full body iniciante (cópia)' })
+    expect(copy).toHaveTextContent('Rascunho')
+    expect(within(copy).queryByRole('button', { name: /^Atribuir/ })).not.toBeInTheDocument()
+    await user.click(within(copy).getByRole('button', { name: 'Publicar Full body iniciante (cópia)' }))
+    expect((await screen.findAllByText(/^Ficha publicada \(v1\)/)).length).toBeGreaterThan(0)
+    await waitFor(() => expect(card('Full body iniciante (cópia)')).toHaveTextContent('v1'))
+    expect(within(card('Full body iniciante (cópia)')).getByRole('button', { name: 'Atribuir Full body iniciante (cópia)' })).toBeInTheDocument()
+  })
+
+  it('despublicar pede confirmação; o card vira rascunho e as atribuídas continuam', async () => {
+    const { user } = await openPage()
+    const name = 'Hipertrofia — Push/Pull/Legs + Upper/Lower'
+    await user.click(within(card(name)).getByRole('button', { name: `Mais ações para ${name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Despublicar' }))
+    const dialog = await screen.findByRole('alertdialog', { name: `Despublicar ${name}?` })
+    await user.click(within(dialog).getByRole('button', { name: 'Despublicar' }))
+    await waitFor(() => expect(card(name)).toHaveTextContent('Rascunho'))
+    expect(within(card(name)).getByRole('button', { name: `Publicar ${name}` })).toBeInTheDocument()
+    expect(tab(/Atribuídas a alunos/)).toHaveTextContent('52')
+  })
+
+  it('excluir modelo sem alunos com confirmação', async () => {
+    const { user } = await openPage()
+    const name = 'Condicionamento em casa'
+    await user.click(within(card(name)).getByRole('button', { name: `Mais ações para ${name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Excluir' }))
+    const dialog = await screen.findByRole('alertdialog', { name: `Excluir ${name}?` })
+    await user.click(within(dialog).getByRole('button', { name: 'Excluir' }))
+    await waitFor(() => expect(screen.queryByRole('article', { name })).not.toBeInTheDocument())
+    expect(tab(/^Modelos/)).toHaveTextContent('7')
+  })
+
+  it('arquivada: menu só com Duplicar, Restaurar e Excluir', async () => {
+    const { user } = await openPage('/fichas?aba=arquivadas')
+    const name = 'Hipertrofia — PPL 2025'
+    await screen.findByRole('region', { name: 'Fichas arquivadas' })
+    await user.click(within(card(name)).getByRole('button', { name: `Mais ações para ${name}` }))
+    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Duplicar', 'Restaurar', 'Excluir'])
+  })
+
+  it('atribuir a quem tem ajuste próprio avisa antes', async () => {
+    const { user } = await openPage()
+    await user.click(within(card('Hipertrofia — Upper/Lower 4x')).getByRole('button', { name: 'Atribuir Hipertrofia — Upper/Lower 4x' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Atribuir ficha' })
+    await user.type(within(drawer).getByRole('searchbox', { name: 'Buscar aluno' }), 'renato')
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Renato Alves' }))
+    expect(within(drawer).getByRole('status')).toHaveTextContent('Renato Alves tem ajuste próprio; a ficha atual será substituída')
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Renato Alves' }))
+    expect(within(drawer).queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('atribuídas: selo de ajustada e versão desatualizada', async () => {
+    const { published } = await (await fetch('/api/coach/plans/tpl_ul')).json()
+    const plan = structuredClone(published)
+    plan.days[0].exercises[0].workingSets += 1
+    await fetch('/api/coach/plans/tpl_ul', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan }) })
+    await fetch('/api/coach/plans/tpl_ul/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updateStudents: false }) })
+    const { assigned } = await (await fetch('/api/coach/plans')).json()
+    const ul = assigned.find((a: { templateId: string; customized: boolean }) => a.templateId === 'tpl_ul' && !a.customized)
+
+    const { user } = await openPage('/fichas?aba=atribuidas')
+    await user.type(await screen.findByRole('searchbox', { name: 'Buscar aluno ou ficha' }), 'renato')
+    expect(within(screen.getByRole('list', { name: 'Fichas dos alunos' })).getByRole('link')).toHaveTextContent('ajustada')
+    await user.clear(screen.getByRole('searchbox', { name: 'Buscar aluno ou ficha' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar aluno ou ficha' }), ul.studentName)
+    expect(within(screen.getByRole('list', { name: 'Fichas dos alunos' })).getAllByRole('link')[0]).toHaveTextContent('v1 (atual: v2)')
+  })
 })

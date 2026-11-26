@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Check, Search } from 'lucide-react'
-import { assignCandidates, defaultPlanStart, parseIsoDate, shortDate, weekdayName, type PlanTemplateSummary, type StudentListItem } from '@workspace/core'
+import { assignCandidates, defaultPlanStart, namesPreview, parseIsoDate, shortDate, weekdayName, type PlanTemplateSummary, type StudentListItem } from '@workspace/core'
 import { Button } from '@workspace/ui/components/button'
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@workspace/ui/components/drawer'
 import { cn } from '@workspace/ui/lib/utils'
 import { SelectBox } from '../../students/components/select-box'
-import { useAssignPlan } from '../api/queries'
+import { useAssignPlan, usePlans } from '../api/queries'
 
 type AssignPlanDrawerProps = {
   template: PlanTemplateSummary | null
@@ -38,6 +38,7 @@ export function AssignPlanDrawer({ template, students, preselected, now, onClose
 
 function AssignForm({ template, students, preselected, now, onClose, onAssigned }: Omit<AssignPlanDrawerProps, 'template'> & { template: PlanTemplateSummary }) {
   const assign = useAssignPlan()
+  const plans = usePlans()
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string[]>(preselected)
   const [startsOn, setStartsOn] = useState(defaultPlanStart(now))
@@ -48,6 +49,8 @@ function AssignForm({ template, students, preselected, now, onClose, onAssigned 
   // Os já marcados ficam sempre visíveis, mesmo fora da busca
   const shown = candidates.filter((c) => !q || fold(c.name).includes(q) || picked.includes(c.id))
   const n = picked.length
+  // Quem tem ficha ajustada perde o ajuste: avisa antes (dá para desmarcar)
+  const customized = (plans.data?.assigned ?? []).filter((a) => a.customized && picked.includes(a.studentId)).map((a) => a.studentName)
   const toneClass = { warning: 'text-warning', danger: 'text-destructive', muted: 'text-muted-foreground' } as const
 
   if (done !== null) {
@@ -100,6 +103,11 @@ function AssignForm({ template, students, preselected, now, onClose, onAssigned 
           Começa em
           <input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} className="h-10.5 rounded-xl border bg-background px-2.5 text-[13px] text-foreground [color-scheme:dark] outline-none focus-visible:ring-3 focus-visible:ring-ring/50" />
         </label>
+        {customized.length > 0 && (
+          <p role="status" className="shrink-0 rounded-xl border border-warning/40 bg-warning/8 px-3 py-2 text-[12.5px] font-bold text-warning">
+            {namesPreview(customized)} {customized.length === 1 ? 'tem' : 'têm'} ajuste próprio; a ficha atual será substituída.
+          </p>
+        )}
         <p className="shrink-0 text-[11.5px] text-muted-foreground">Cada aluno recebe uma cópia que você pode ajustar depois, sem mudar o modelo.</p>
         {assign.isError && (
           <p role="alert" className="text-[13px] text-destructive">

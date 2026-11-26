@@ -4,6 +4,7 @@ import { levelLabel, parseIsoDate, planGoalLabel, shortDate, studentsUsingLabel,
 import { Button } from '@workspace/ui/components/button'
 import { cn } from '@workspace/ui/lib/utils'
 import { ResourceActionMenu } from '../../../shared/components/resource-actions'
+import { PlanStatusBadge } from '../../plan-editor/components/plan-status-badge'
 
 export const goalTone: Record<PlanGoal, string> = {
   hypertrophy: 'bg-primary/14 text-primary',
@@ -19,10 +20,13 @@ type TemplateCardProps = {
   onDuplicate: () => void
   onArchive: () => void
   onUnarchive: () => void
+  onPublish: () => void
+  onUnpublish: () => void
+  onDelete: () => void
 }
 
 /** Card do modelo. Desktop: números em três colunas e "Atualizada em"; celular: "atualizada há…" (canvas). */
-export function TemplateCard({ template: t, now, onAssign, onDuplicate, onArchive, onUnarchive }: TemplateCardProps) {
+export function TemplateCard({ template: t, now, onAssign, onDuplicate, onArchive, onUnarchive, onPublish, onUnpublish, onDelete }: TemplateCardProps) {
   const navigate = useNavigate()
   const view = `/fichas/${t.id}`
   const editor = `${view}/editar`
@@ -39,15 +43,20 @@ export function TemplateCard({ template: t, now, onAssign, onDuplicate, onArchiv
         <ResourceActionMenu
           name={t.name}
           actions={[
-            { kind: 'edit', onSelect: () => navigate(editor) },
+            { kind: 'edit', onSelect: () => navigate(editor), when: !t.archived },
             { kind: 'duplicate', onSelect: onDuplicate },
+            { kind: 'publish', onSelect: onPublish, when: !t.archived && t.status === 'draft' },
+            { kind: 'unpublish', onSelect: onUnpublish, when: !t.archived && t.status === 'published' },
             { kind: 'restore', onSelect: onUnarchive, when: t.archived },
             { kind: 'archive', onSelect: onArchive, when: !t.archived },
+            { kind: 'delete', label: t.studentsUsing > 0 ? `Excluir — ${t.studentsUsing === 1 ? '1 aluno usa' : `${t.studentsUsing} alunos usam`}; arquive` : undefined, disabled: t.studentsUsing > 0, onSelect: onDelete },
           ]}
         />
       </div>
 
       <div className="flex flex-wrap gap-1.5">
+        <PlanStatusBadge summary={t} compact />
+        {t.hasDraft && t.status === 'published' && !t.archived && <span className={cn(chip, 'font-bold text-warning')}>alterações não publicadas</span>}
         <span className={cn(chip, 'font-extrabold', goalTone[t.goal])}>{planGoalLabel[t.goal]}</span>
         <span className={cn(chip, 'border font-bold text-foreground-2')}>{levelLabel[t.level]}</span>
         {t.atHome && <span className={cn(chip, 'border font-bold text-foreground-2')}>Em casa</span>}
@@ -82,6 +91,10 @@ export function TemplateCard({ template: t, now, onAssign, onDuplicate, onArchiv
         {t.archived ? (
           <Button size="sm" onClick={onUnarchive} className="h-10 px-3.5 text-[13px] font-extrabold lg:h-9 lg:px-3 lg:text-xs">
             Restaurar
+          </Button>
+        ) : t.status === 'draft' ? (
+          <Button size="sm" onClick={onPublish} aria-label={`Publicar ${t.name}`} className="h-10 px-3.5 text-[13px] font-extrabold lg:h-9 lg:px-3 lg:text-xs">
+            Publicar
           </Button>
         ) : (
           <Button size="sm" onClick={onAssign} aria-label={`Atribuir ${t.name}`} className="h-10 px-3.5 text-[13px] font-extrabold lg:h-9 lg:px-3 lg:text-xs">

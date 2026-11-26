@@ -18,12 +18,18 @@ export function useTemplate(id: string, enabled: boolean) {
 }
 
 /** Publicar: o rascunho vira versão; com updateStudents, as cópias sem ajuste mudam (perfil e carteira recarregam). */
-export function usePublishPlan(id: string) {
+export function usePublishTemplate() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: PublishPlan) => api(`/coach/plans/${id}/publish`, PublishResult, { method: 'POST', body: JSON.stringify(body) }),
+    mutationFn: ({ id, ...body }: PublishPlan & { id: string }) => api(`/coach/plans/${id}/publish`, PublishResult, { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: planKeys.all }), qc.invalidateQueries({ queryKey: ['student'] }), refreshPortfolio(qc)]),
   })
+}
+
+/** O mesmo, para uma ficha só (o editor). */
+export function usePublishPlan(id: string) {
+  const m = usePublishTemplate()
+  return { ...m, mutate: (body: PublishPlan, opts?: Parameters<typeof m.mutate>[1]) => m.mutate({ id, ...body }, opts) }
 }
 
 export function usePlanVersions(id: string, enabled: boolean) {

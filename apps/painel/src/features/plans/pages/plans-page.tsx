@@ -8,7 +8,9 @@ import { Skeleton } from '@workspace/ui/components/skeleton'
 import { cn } from '@workspace/ui/lib/utils'
 import { ErrorState } from '../../../shared/components/error-state'
 import { useStudents } from '../../students/api/queries'
-import { useArchivePlan, useDuplicatePlan, usePlans, useUnarchivePlan } from '../api/queries'
+import { useArchivePlan, useDeletePlan, useDuplicatePlan, usePlans, useUnarchivePlan, useUnpublishPlan } from '../api/queries'
+import { usePublishTemplate } from '../../plan-editor/api/queries'
+import { PublishDialog, publishedToast } from '../../plan-editor/components/publish-dialog'
 import { AssignPlanDrawer } from '../components/assign-plan-drawer'
 import { AssignedList } from '../components/assigned-list'
 import { TemplateCard } from '../components/template-card'
@@ -39,6 +41,12 @@ export default function PlansPage() {
   const unarchive = useUnarchivePlan()
   const [assigning, setAssigning] = useState<PlanTemplateSummary | null>(null)
   const [archiving, setArchiving] = useState<PlanTemplateSummary | null>(null)
+  const [unpublishing, setUnpublishing] = useState<PlanTemplateSummary | null>(null)
+  const [deleting, setDeleting] = useState<PlanTemplateSummary | null>(null)
+  const [publishing, setPublishing] = useState<PlanTemplateSummary | null>(null)
+  const unpublish = useUnpublishPlan()
+  const remove = useDeletePlan()
+  const publish = usePublishTemplate()
 
   const templates = plans.data?.templates ?? []
   const counts = {
@@ -55,8 +63,24 @@ export default function PlansPage() {
     onAssign: () => setAssigning(t),
     onDuplicate: () => runAction(() => duplicate.mutateAsync(t.id), { success: `Cópia de “${t.name}” criada`, error: 'Não foi possível duplicar.' }),
     onArchive: () => setArchiving(t),
+    onPublish: () => (t.studentsUsing > 0 ? setPublishing(t) : publishNow(t, false)),
+    onUnpublish: () => setUnpublishing(t),
+    onDelete: () => setDeleting(t),
     onUnarchive: () => runAction(() => unarchive.mutateAsync(t.id), { success: `${t.name} voltou para os modelos`, error: 'Não foi possível restaurar.' }),
   })
+  function publishNow(t: PlanTemplateSummary, updateStudents: boolean) {
+    publish.mutate(
+      { id: t.id, updateStudents },
+      {
+        onSuccess: (r) => {
+          setPublishing(null)
+          toast.success(publishedToast(r))
+        },
+        onError: () => toast.error('Não foi possível publicar. Tente de novo.'),
+      },
+    )
+  }
+  const versions = Object.fromEntries(templates.map((t) => [t.id, t.version]))
   const confirmArchive = (t: PlanTemplateSummary) =>
     runAction(() => archive.mutateAsync(t.id), { success: `${t.name} foi arquivada`, error: 'Não foi possível arquivar.' }).then((ok) => ok && setArchiving(null))
 
@@ -166,7 +190,7 @@ export default function PlansPage() {
               ))}
             </div>
           ) : params.tab === 'assigned' ? (
-            <AssignedList items={assigned} now={now} />
+            <AssignedList items={assigned} now={now} currentVersions={versions} />
           ) : (
             <section aria-label={params.tab === 'archived' ? 'Fichas arquivadas' : 'Modelos'} className="grid gap-2.5 lg:grid-cols-[repeat(auto-fill,minmax(300px,1fr))] lg:gap-4">
               {shown.map((t) => (
@@ -191,6 +215,30 @@ export default function PlansPage() {
         onConfirm={() => archiving && confirmArchive(archiving)}
         onCancel={() => setArchiving(null)}
       />
+      <ResourceConfirmDialog
+        intent="unpublish"
+        open={unpublishing !== null}
+        title={`Despublicar ${unpublishing?.name ?? ''}?`}
+        description="Ela volta a ser rascunho e sai do Atribuir. Quem já usa continua com a ficha atual."
+        pending={unpublish.isPending}
+        onConfirm={() =>
+          unpublishing &&
+          runAction(() => unpublish.mutateAsync(unpublishing.id), { success: `${unpublishing.name} voltou a ser rascunho`, error: 'Não foi possível despublicar.' }).then((ok) => ok && setUnpublishing(null))
+        }
+        onCancel={() => setUnpublishing(null)}
+      />
+      <ResourceConfirmDialog
+        intent="delete"
+        open={deleting !== null}
+        title={`Excluir ${deleting?.name ?? ''}?`}
+        description="A ficha e o histórico de versões somem de vez. Não dá para desfazer."
+        pending={remove.isPending}
+        onConfirm={() => deleting && runAction(() => remove.mutateAsync(deleting.id), { success: `${deleting.name} foi excluída`, error: 'Não foi possível excluir.' }).then((ok) => ok && setDeleting(null))}
+        onCancel={() => setDeleting(null)}
+      />
+      {publishing && (
+        <PublishDialog template={publishing} assigned={plans.data?.assigned ?? []} open pending={publish.isPending} onOpenChange={(o) => !o && setPublishing(null)} onConfirm={(update) => publishNow(publishing, update)} />
+      )}
       <AssignPlanDrawer
         template={assigning}
         students={students.data?.students ?? []}
