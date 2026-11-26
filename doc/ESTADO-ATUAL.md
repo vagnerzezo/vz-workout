@@ -1,28 +1,14 @@
 # Estado atual do projeto — ponto de retomada
 
-**Atualizado em:** 25/11/2026
-**Branch:** `main`
+**Atualizado em:** 26/11/2026
+**Branch:** `feat/etapa-4-fichas` (a partir da `main`; ainda não mesclada nem enviada)
 **Publicado em:** https://vzworkout.vercel.app (aluno na raiz, painel em `/admin`)
 
-## ▶ Onde paramos (25/11/2026)
+## ▶ Onde paramos (26/11/2026)
 
-- **Último commit:** `0fe5867 docs: ponto de retomada após as etapas 1 a 3`. `main` já enviada ao GitHub (igual a `origin/main` em 25/11). Publicação na Vercel não conferida.
-- Nada novo feito entre 19/11 e 25/11; segue parado aguardando as duas decisões abaixo para iniciar a etapa 4.
-- Alterações soltas em `chat-page.tsx` (espaçamento) e `kpi-grid.tsx` (rótulo do KPI duplicado, acidental) foram descartadas em 26/11.
-- **Etapas 1, 2 e 3 do plano concluídas** (detalhes abaixo).
-- **Próximo passo: Etapa 4 — fichas de treino** (`doc/PLANO-ETAPA-1-GERENCIAMENTO-PAINEL.md`, seção "Etapa 4"):
-  1. Exclusão protegida: só modelo sem alunos usando (`studentsUsing === 0`); com vínculo, só arquivar.
-  2. Estados rascunho / publicada / arquivada.
-  3. Publicar e despublicar.
-  4. Versionamento.
-  5. Separar visualização e edição ("Ver" e "Editar" hoje abrem o mesmo editor).
-  6. Atualizar atribuições após alteração.
-  7. Testes de dependências e publicação.
-- **Decidir antes de começar a etapa 4** (muda o comportamento atual: hoje "Salvar" no editor já vale direto para quem usa a ficha):
-  - Publicar uma versão nova atualiza as cópias dos alunos, ou só vale para novas atribuições?
-  - Quantas versões guardar e se dá para voltar a uma anterior.
-- Onde mexer: `apps/painel/src/features/plans/` (lista, cards), `features/plan-editor/` (editor), `packages/mocks/src/handlers/coach-plans.ts` (API simulada), schemas em `packages/core/src/schemas/`.
-- Reaproveitar o que a etapa 1 criou: `ResourceActionMenu`, `ResourceConfirmDialog` (`intent="delete"`), `runAction`.
+- **Etapa 4 (fichas) implementada** na branch `feat/etapa-4-fichas`. Falta: revisão final da branch, mesclar na `main` e enviar.
+- Design: `doc/specs/2026-11-26-etapa-4-fichas-design.md` · Plano: `doc/plans/2026-11-26-etapa-4-fichas.md`.
+- **Próximo passo: Etapa 5 — dietas** (mesmo padrão: exclusão protegida, rascunho/publicação/versões). Reaproveitar o que a etapa 4 criou (abaixo).
 
 ### Como validar (o mesmo usado nas etapas 1–3)
 
@@ -33,7 +19,7 @@ pnpm lint && pnpm test
 pnpm e2e --project=painel --project=painel-desktop  # Chromium do Playwright já instalado
 ```
 
-Última rodada: painel 114 testes, aluno 134, core 312; e2e do painel 63/63.
+Última rodada (26/11): painel 154 testes, aluno 134, core 318; e2e do painel 66/66.
 
 ## Já feito
 
@@ -82,8 +68,21 @@ Validação: `tsc -b`, lint, testes unitários e e2e do painel passando.
 - API simulada: `PUT` e `DELETE /api/coach/library/exercises/:id`; excluído some também das substituições dos outros.
 - Mídia continua simulada (só o nome do arquivo); upload real depende do backend.
 
+### Etapa 4 — fichas: concluída (26/11)
+
+- **Rascunho e publicação**: "Salvar rascunho" não muda nada para os alunos; "Publicar" cria v1, v2… Ao publicar com alunos usando, pergunta "Atualizar também a ficha dos N alunos que usam?"; quem tem **ajuste próprio** fica de fora, com aviso nominal.
+- **Despublicar**: volta a rascunho e sai do Atribuir; quem já tem continua com a cópia. Republicar sem mudança mantém o número.
+- **Histórico de versões** (todas guardadas): "Voltar para esta versão" cria rascunho; exercício já excluído da biblioteca sai do rascunho, com aviso.
+- **Excluir** modelo só sem alunos (409 com vínculo). **Arquivada** é só leitura (Duplicar, Restaurar, Excluir).
+- **Ver** (`/fichas/:id`, só leitura) separado de **Editar** (`/fichas/:id/editar`; cópia do aluno em `/fichas/:id/editar?aluno=`; link antigo com `?aluno=` redireciona).
+- **Cópia real do aluno**: atribuir copia a versão publicada; editar séries/exercícios da ficha do aluno marca "ajustada" (ocultar dia não). A gaveta de atribuir avisa antes de substituir ficha ajustada. Alunos do fixture recebem a cópia do modelo deles (antes todos viam a ficha do Renato); o Renato segue com a dele, ajustada.
+- "Usado em" (biblioteca) conta rascunhos e as fichas reais dos alunos; versões antigas não bloqueiam excluir exercício.
+- Peças novas para reaproveitar na etapa 5: `PlanStatusBadge`, `PublishDialog`, `VersionsDrawer`, `PlanViewActions` (em `features/plan-editor/components/`), ações `history`/`publish`/`unpublish` no `ResourceActionMenu`, intent `unpublish` no `ResourceConfirmDialog`, `sameWorkoutContent`/`dropMissingExercises`/`namesPreview` no core.
+- Testes da API simulada das fichas em `apps/painel/src/features/plans/api/plans-api.test.ts`; e2e em `e2e/painel/plans.spec.ts`.
+- Observação: a suíte completa do painel às vezes estoura o tempo de 3–5 s num teste qualquer sob carga; rodando de novo passa.
+
 ### Próximas etapas
-- Etapas 4/5 — excluir fichas/dietas sem vínculos; rascunho/publicação/versões.
+- Etapa 5 — dietas: excluir sem vínculos; rascunho/publicação/versões.
 - Etapa 6 — notificações e financeiro.
 - Etapa 7 — convite de equipe, logout, upload de logo.
 - Etapa 8 — validação final.
