@@ -81,11 +81,11 @@ describe('Editor de ficha (celular)', () => {
     expect(await screen.findByText('Ficha salva')).toBeInTheDocument()
     expect(screen.getByText('salvo agora')).toBeInTheDocument()
     const saved = await fetchJson('/api/coach/plans/tpl_ppl')
-    expect(saved.plan.days[0].exercises.map((e: { exerciseId: string }) => e.exerciseId).slice(0, 2)).toEqual(['ex_bench_press', 'ex_incline_press_machine'])
-    expect(saved.plan.days[0].exercises[1].workingSets).toBe(4)
+    expect(saved.draft.days[0].exercises.map((e: { exerciseId: string }) => e.exerciseId).slice(0, 2)).toEqual(['ex_bench_press', 'ex_incline_press_machine'])
+    expect(saved.draft.days[0].exercises[1].workingSets).toBe(4)
   })
 
-  it('renomear muda o nome na lista de fichas', async () => {
+  it('renomear vale na lista de fichas depois de publicar', async () => {
     const { user } = await openEditor()
     await user.click(screen.getByRole('button', { name: 'Mais opções da ficha' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Renomear' }))
@@ -95,8 +95,10 @@ describe('Editor de ficha (celular)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'PPL + UL — bloco 3' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
     await screen.findByText('Ficha salva')
-    const list = await fetchJson('/api/coach/plans')
-    expect(list.templates.find((t: { id: string }) => t.id === 'tpl_ppl')).toMatchObject({ name: 'PPL + UL — bloco 3', split: 'ABCDE · Push, Pull, Legs, Upper, Lower' })
+    const card = async () => (await fetchJson('/api/coach/plans')).templates.find((t: { id: string }) => t.id === 'tpl_ppl')
+    expect(await card()).toMatchObject({ name: 'Hipertrofia — Push/Pull/Legs + Upper/Lower', hasDraft: true }) // o card mostra a publicada
+    await fetch('/api/coach/plans/tpl_ppl/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updateStudents: false }) })
+    expect(await card()).toMatchObject({ name: 'PPL + UL — bloco 3', split: 'ABCDE · Push, Pull, Legs, Upper, Lower', version: 2 })
   })
 
   it('sair com alterações pede confirmação', async () => {

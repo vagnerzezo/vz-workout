@@ -66,7 +66,7 @@ export default function PlanEditorPage() {
   const [savedNow, setSavedNow] = useState(false)
   const [assigning, setAssigning] = useState<PlanTemplateSummary | null>(null)
 
-  const source = studentId ? student.plan.data?.plan : template.data?.plan
+  const source = studentId ? student.plan.data?.plan : (template.data?.draft ?? template.data?.published ?? undefined)
   const loadedFor = useRef<string | null>(null)
   const key = `${id}:${studentId ?? ''}`
   const { dispatch } = draft
@@ -124,7 +124,7 @@ export default function PlanEditorPage() {
       toast.success(studentId ? `Ficha de ${student.detail.data!.student.fullName.split(' ')[0]} salva` : 'Ficha salva')
     }
     if (studentId) saveStudent.mutate(plan, { onSuccess: () => done(plan), onError })
-    else saveTemplate.mutate(plan, { onSuccess: (r) => done(r.plan), onError })
+    else saveTemplate.mutate(plan, { onSuccess: (r) => done((r.draft ?? r.published)!), onError })
   }
 
   const savedLabel = draft.dirty ? 'alterações não salvas' : savedNow ? 'salvo agora' : `atualizada em ${shortDate(parseIsoDate(plan.updatedAt))}`

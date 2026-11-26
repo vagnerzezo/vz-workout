@@ -62,6 +62,7 @@ export type PlanTemplate = z.infer<typeof PlanTemplate>
 export const PlanVersion = z.object({ version: z.number().int().min(1), publishedAt: z.iso.datetime(), name: z.string(), days: z.number().int().min(1) })
 export type PlanVersion = z.infer<typeof PlanVersion>
 export const PlanVersions = z.array(PlanVersion)
+export type PlanVersions = z.infer<typeof PlanVersions>
 
 /** POST /coach/plans/:id/publish */
 export const PublishPlan = z.object({ updateStudents: z.boolean() })

@@ -1,7 +1,7 @@
 import type { PlanTemplateSummary } from '@workspace/core'
 import { toIsoDate } from '@workspace/core'
 
-type Seed = Omit<PlanTemplateSummary, 'updatedAt' | 'studentsUsing' | 'archived'> & { updatedDaysAgo: number; archived?: boolean; usedBy: number }
+type Seed = Omit<PlanTemplateSummary, 'updatedAt' | 'studentsUsing' | 'archived' | 'status' | 'version' | 'hasDraft'> & { updatedDaysAgo: number; archived?: boolean; usedBy: number }
 
 /** Os 8 modelos do canvas (com quantos alunos ativos usam cada um, somando 52) e 5 arquivados. */
 const seeds: Seed[] = [
@@ -24,7 +24,7 @@ export function planTemplates(now: Date): PlanTemplateSummary[] {
   return seeds.map(({ updatedDaysAgo, usedBy: _usedBy, archived, ...t }) => {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate())
     d.setDate(d.getDate() - updatedDaysAgo)
-    return { ...t, updatedAt: toIsoDate(d), studentsUsing: 0, archived: archived ?? false }
+    return { ...t, updatedAt: toIsoDate(d), studentsUsing: 0, archived: archived ?? false, status: 'published' as const, version: 1, hasDraft: false } // todos começam publicados em v1
   })
 }
 

@@ -139,9 +139,9 @@ describe('Biblioteca (celular)', () => {
   it('exercício em uso numa ficha não exclui; a API também recusa', async () => {
     // Põe o exercício no Treino A da ficha Full body
     const tpl = await fetchJson('/api/coach/plans/tpl_full')
-    const day = tpl.plan.days[0]
+    const day = tpl.published.days[0]
     const item = { ...day.exercises[0], id: 'it_teste', exerciseId: 'ex_coach_plank_tap' }
-    const plan = { ...tpl.plan, days: [{ ...day, exercises: [...day.exercises, item] }, ...tpl.plan.days.slice(1)] }
+    const plan = { ...tpl.published, days: [{ ...day, exercises: [...day.exercises, item] }, ...tpl.published.days.slice(1)] }
     expect((await fetch('/api/coach/plans/tpl_full', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan }) })).ok).toBe(true)
 
     renderApp('/biblioteca/exercicios/ex_coach_plank_tap')
@@ -154,8 +154,8 @@ describe('Biblioteca (celular)', () => {
   it('em uso só numa ficha arquivada: a API recusa e a tela explica', async () => {
     const user = userEvent.setup()
     const tpl = await fetchJson('/api/coach/plans/tpl_full')
-    const day = tpl.plan.days[0]
-    const plan = { ...tpl.plan, days: [{ ...day, exercises: [...day.exercises, { ...day.exercises[0], id: 'it_teste', exerciseId: 'ex_coach_plank_tap' }] }, ...tpl.plan.days.slice(1)] }
+    const day = tpl.published.days[0]
+    const plan = { ...tpl.published, days: [{ ...day, exercises: [...day.exercises, { ...day.exercises[0], id: 'it_teste', exerciseId: 'ex_coach_plank_tap' }] }, ...tpl.published.days.slice(1)] }
     await fetch('/api/coach/plans/tpl_full', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan }) })
     await fetch('/api/coach/plans/tpl_full/archive', { method: 'POST' })
 
