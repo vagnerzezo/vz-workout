@@ -45,7 +45,7 @@ type Db = {
 /** Ficha atribuída pela lista de fichas: substitui a que o aluno tinha. */
 /** Uma versão publicada de um modelo (a última é a que vale). */
 export type PlanVersionEntry = { version: number; publishedAt: string; plan: WorkoutPlan }
-export type PlanAssignment = { templateId: string; startsOn: string; endsOn: string }
+export type PlanAssignment = { templateId: string; startsOn: string; endsOn: string; version: number; customized: boolean }
 
 /** Dieta atribuída pela lista de dietas: substitui as que o aluno tinha. */
 export type DietAssignment = { templateIds: string[]; startsOn: string; endsOn: string; scaled: boolean }

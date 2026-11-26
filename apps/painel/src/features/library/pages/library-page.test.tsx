@@ -147,7 +147,7 @@ describe('Biblioteca (celular)', () => {
     renderApp('/biblioteca/exercicios/ex_coach_plank_tap')
     await screen.findByRole('heading', { level: 2, name: 'Prancha com toque no ombro' }, { timeout: 3000 })
     expect(screen.getByRole('button', { name: 'Excluir exercício' })).toBeDisabled()
-    expect(screen.getByText(/^Para excluir, tire o exercício das \d+ fichas acima\.$/)).toBeInTheDocument()
+    expect(screen.getByText(/^Para excluir, tire o exercício (da ficha|das \d+ fichas) acima\.$/)).toBeInTheDocument()
     expect((await fetch('/api/coach/library/exercises/ex_coach_plank_tap', { method: 'DELETE' })).status).toBe(409)
   })
 

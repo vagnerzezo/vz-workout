@@ -2,13 +2,14 @@ import type { WorkoutPlan } from '@workspace/core'
 import { db } from './db'
 import { renatoMe } from './fixtures/renato'
 import { renatoPlan } from './fixtures/renato-plan'
+import { originPlan } from './handlers/coach-plans'
 
-/** Ficha que o treinador edita no painel. Todos partem do modelo do canvas; cada aluno ganha a própria cópia ao ser editado. */
-export const coachPlan = (studentId: string): WorkoutPlan => db.coach.plans[studentId] ?? renatoPlan
+/** Ficha do aluno no painel: a cópia gravada, a da versão de origem (fixture) ou, para o Renato, a dele. */
+export const coachPlan = (studentId: string): WorkoutPlan => db.coach.plans[studentId] ?? originPlan(studentId) ?? renatoPlan
 
-/** Cópia do aluno, criada na primeira edição (o modelo não muda). */
+/** Cópia do aluno para editar (o modelo não muda). */
 export function editablePlan(studentId: string): WorkoutPlan {
-  db.coach.plans[studentId] ??= structuredClone(renatoPlan)
+  db.coach.plans[studentId] ??= structuredClone(coachPlan(studentId))
   return db.coach.plans[studentId]
 }
 

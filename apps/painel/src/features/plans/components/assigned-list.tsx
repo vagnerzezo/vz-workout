@@ -4,7 +4,10 @@ import { initials, parseIsoDate, planDueTone, shortDate, type AssignedPlan } fro
 import { cn } from '@workspace/ui/lib/utils'
 
 /** Aba "Atribuídas a alunos": a ficha (ou dieta) de cada aluno abre na aba do perfil, onde é ajustada. */
-export function AssignedList({ items, now, profileTab = 'treino', label = 'Fichas dos alunos' }: { items: AssignedPlan[]; now: Date; profileTab?: 'treino' | 'dieta'; label?: string }) {
+/** Dietas reaproveitam a lista: versão e ajuste só existem nas fichas. */
+type AssignedItem = Omit<AssignedPlan, 'version' | 'customized'> & Partial<Pick<AssignedPlan, 'version' | 'customized'>>
+
+export function AssignedList({ items, now, profileTab = 'treino', label = 'Fichas dos alunos' }: { items: AssignedItem[]; now: Date; profileTab?: 'treino' | 'dieta'; label?: string }) {
   if (items.length === 0) return <p className="rounded-[18px] border border-dashed border-line-strong p-6 text-center text-sm text-muted-foreground">Nenhuma ficha com esses filtros.</p>
   return (
     <ul aria-label={label} className="grid gap-2 lg:grid-cols-2 xl:grid-cols-3">

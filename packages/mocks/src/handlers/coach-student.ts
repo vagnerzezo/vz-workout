@@ -18,6 +18,7 @@ import { renatoDiet } from '../fixtures/renato-diet'
 import { exerciseLibrary } from '../fixtures/renato-plan'
 import { renatoMeasurements } from '../fixtures/renato-progress'
 import { coachPlan, editablePlan, hiddenDays } from '../live-plan'
+import { markCustomized } from './coach-plans'
 import { students } from './coach'
 import { coachDietPlan } from './coach-diets'
 import { allSessions } from './workout'
@@ -347,6 +348,7 @@ export const coachStudentHandlers = [
     if (!parsed.success) return HttpResponse.json({ message: 'Ficha inválida' }, { status: 422 })
     await latency()
     db.coach.plans[s.id] = { ...parsed.data, updatedAt: toIsoDate(new Date()) }
+    markCustomized(s.id)
     return new HttpResponse(null, { status: 204 })
   }),
 
@@ -374,6 +376,7 @@ export const coachStudentHandlers = [
     if (!item) return HttpResponse.json({ message: 'Exercício não encontrado' }, { status: 404 })
     await latency()
     item.workingSets = workingSets
+    markCustomized(s.id)
     return new HttpResponse(null, { status: 204 })
   }),
 
@@ -384,6 +387,7 @@ export const coachStudentHandlers = [
     if (!day?.exercises.some((e) => e.id === params.itemId)) return HttpResponse.json({ message: 'Exercício não encontrado' }, { status: 404 })
     await latency()
     day.exercises = day.exercises.filter((e) => e.id !== params.itemId)
+    markCustomized(s.id)
     return new HttpResponse(null, { status: 204 })
   }),
 

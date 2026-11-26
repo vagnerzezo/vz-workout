@@ -64,7 +64,8 @@ describe('Chat (celular)', () => {
     const log = await screen.findByRole('log', { name: 'Mensagens' }, { timeout: 3000 })
     await user.click(screen.getByRole('button', { name: 'Anexar ou compartilhar' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Compartilhar ficha de treino' }))
-    await waitFor(() => expect(within(log).getByRole('link', { name: /Ficha compartilhada · Hipertrofia — Bloco 2/ })).toBeInTheDocument())
+    const { plan } = await fetchJson('/api/coach/students/stu_julia/workout-plan') // a cópia do modelo dela
+    await waitFor(() => expect(within(log).getByRole('link', { name: (n: string) => n.startsWith(`Ficha compartilhada · ${plan.name}`) })).toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: 'Ver contexto de Júlia Castro' }))
     const ctx = await screen.findByRole('dialog', { name: 'Contexto do aluno' })

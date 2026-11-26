@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { addDays, addWeeks } from 'date-fns'
 import type { AssignedPlan, CoachPlans, Exercise, PlanTemplate, PlanTemplateSummary, PlanVersions, PublishResult, RestoreResult } from '@workspace/core'
 import { AssignPlan, dropMissingExercises, parseIsoDate, planSplit, PublishPlan, sameWorkoutContent, toIsoDate, WorkoutPlan } from '@workspace/core'
-import { db, latency, newId, type PlanVersionEntry } from '../db'
+import { db, latency, newId, type PlanAssignment, type PlanVersionEntry } from '../db'
 import { coachStudents } from '../fixtures/coach-students'
 import { initialUsage, planTemplates } from '../fixtures/plan-templates'
 import { renatoMe } from '../fixtures/renato'
@@ -56,18 +56,56 @@ function baseTemplates(): Map<string, string> {
   return new Map(active.flatMap((s, i) => (queue[i] ? [[s.id, queue[i]] as const] : [])))
 }
 
-const templateOf = (studentId: string, base: Map<string, string>) => db.coach.planAssignments[studentId]?.templateId ?? base.get(studentId) ?? null
+/** De onde veio a ficha do aluno e se ela foi ajustada. */
+export type PlanOrigin = { templateId: string; version: number; customized: boolean }
+
+/** A atribuição gravada ou, no fixture, o modelo da carteira em v1 (o Renato já começa ajustado: tem a ficha dele). */
+export function originOf(studentId: string, base = baseTemplates()): PlanOrigin | null {
+  const a = db.coach.planAssignments[studentId]
+  if (a) return { templateId: a.templateId, version: a.version, customized: a.customized }
+  const templateId = base.get(studentId)
+  return templateId ? { templateId, version: 1, customized: studentId === renatoMe.id } : null
+}
+
+/** A versão vira a ficha do aluno, com a vigência dele. */
+const copyFor = (plan: WorkoutPlan, startsOn: string, validUntil: string): WorkoutPlan => ({ ...structuredClone(plan), startsOn, validUntil, updatedAt: toIsoDate(new Date()) })
+
+/** Aluno do fixture ainda sem cópia gravada: copia a versão de origem (null para quem não tem origem ou já é ajustado). */
+export function originPlan(studentId: string, endsOn?: string | null): WorkoutPlan | null {
+  const o = originOf(studentId)
+  const t = o && !o.customized ? templateById(o.templateId) : undefined
+  const v = t && (versionsOf(t).find((x) => x.version === o!.version) ?? latestOf(t))
+  if (!v) return null
+  const end = endsOn ?? students(new Date()).find((x) => x.id === studentId)?.planEndsOn ?? v.plan.validUntil
+  const start = toIsoDate(addDays(addWeeks(parseIsoDate(end), -v.plan.durationWeeks), 1))
+  return (db.coach.plans[studentId] = copyFor(v.plan, start, end))
+}
+
+/** Grava a origem do fixture como atribuição (mesma vigência), para poder mudar a versão ou o ajuste. */
+function materialize(studentId: string): PlanAssignment | null {
+  const existing = db.coach.planAssignments[studentId]
+  if (existing) return existing
+  const o = originOf(studentId)
+  if (!o) return null
+  const plan = coachPlan(studentId)
+  return (db.coach.planAssignments[studentId] = { ...o, startsOn: plan.startsOn, endsOn: plan.validUntil })
+}
+
+/** O treinador mexeu no conteúdo da ficha do aluno: publicar não a atualiza mais. */
+export function markCustomized(studentId: string) {
+  const a = materialize(studentId)
+  if (a) a.customized = true
+}
 
 /** Lista com as contagens de "alunos usando" calculadas da carteira atual (arquivar um aluno libera a vaga). */
 function coachPlans(): CoachPlans {
   const base = baseTemplates()
   const list = students(new Date()).filter((s) => s.status !== 'archived')
-  const byId = new Map(templates().map((t) => [t.id, t]))
   const assigned: AssignedPlan[] = list.flatMap((s) => {
-    const templateId = templateOf(s.id, base)
-    if (!templateId || !s.planEndsOn) return []
-    const own = s.id === renatoMe.id && !db.coach.planAssignments[s.id] // a ficha do Renato foi ajustada para ele
-    return [{ studentId: s.id, studentName: s.fullName, planName: own ? coachPlan(s.id).name : (byId.get(templateId)?.name ?? 'Ficha'), templateId, validUntil: s.planEndsOn, version: 1, customized: own }]
+    const o = originOf(s.id, base)
+    if (!o || !s.planEndsOn) return []
+    const plan = db.coach.plans[s.id] ?? originPlan(s.id, s.planEndsOn) ?? coachPlan(s.id)
+    return [{ studentId: s.id, studentName: s.fullName, planName: plan.name, templateId: o.templateId, validUntil: s.planEndsOn, version: o.version, customized: o.customized }]
   })
   const using = (id: string) => assigned.filter((a) => a.templateId === id).length
   return { templates: templates().map((t) => ({ ...t, studentsUsing: using(t.id), version: latestOf(t)?.version ?? null, hasDraft: !!draftOf(t.id) })), assigned }
@@ -78,13 +116,14 @@ const readOnly = () => HttpResponse.json({ message: 'Ficha arquivada: restaure p
 
 /** Algum modelo (inclusive arquivado, que pode voltar) ou ficha de aluno usa o exercício? Excluir quebraria a ficha. */
 export function exerciseInAnyPlan(exerciseId: string): boolean {
-  const plans = [...templates().flatMap(livePlans), ...Object.values(db.coach.plans)]
+  const plans = [...templates().flatMap(livePlans), ...coachPlans().assigned.map((a) => coachPlan(a.studentId)), ...Object.values(db.coach.plans)]
   return plans.some((p) => p.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId)))
 }
 
 /** Fichas que usam o exercício: cada modelo e as cópias dos alunos que o usam (o "Usado em 18 fichas"). */
 export function exerciseUsage(exerciseId: string) {
-  const { templates: list } = coachPlans()
+  const { templates: list, assigned } = coachPlans()
+  const uses = (p: WorkoutPlan) => p.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId))
   const items = list
     .filter((t) => !t.archived)
     .flatMap((t) => {
@@ -93,7 +132,8 @@ export function exerciseUsage(exerciseId: string) {
       const published = has(latestOf(full)?.plan)
       const day = published ?? has(draftOf(t.id)) // um exercício só no rascunho também está em uso
       if (!day) return []
-      return [{ name: t.name, meta: `Modelo · Treino ${day.letter} — ${day.name} · ${t.studentsUsing === 1 ? '1 aluno' : `${t.studentsUsing} alunos`}${published ? '' : ' · só no rascunho'}`, link: `/fichas/${t.id}?treino=${day.id}`, students: t.studentsUsing }]
+      const n = assigned.filter((a) => a.templateId === t.id && uses(coachPlan(a.studentId))).length // pela ficha real de cada aluno
+      return [{ name: t.name, meta: `Modelo · Treino ${day.letter} — ${day.name} · ${n === 1 ? '1 aluno' : `${n} alunos`}${published ? '' : ' · só no rascunho'}`, link: `/fichas/${t.id}?treino=${day.id}`, students: n }]
     })
   const students = items.reduce((n, i) => n + i.students, 0)
   return { items: items.map(({ students: _s, ...rest }) => rest), templates: items.length, students, count: items.length + students }
@@ -168,7 +208,19 @@ export const coachPlanHandlers = [
     t.status = 'published'
     syncCard(t, before)
     t.updatedAt = toIsoDate(new Date())
-    return HttpResponse.json<PublishResult>({ summary: withUsage(t), updated: 0, skipped: [] })
+    const latest = latestOf(t)!
+    const users = coachPlans().assigned.filter((a) => a.templateId === t.id)
+    const skipped = users.filter((a) => a.customized).map((a) => ({ studentId: a.studentId, studentName: a.studentName }))
+    let updated = 0
+    if (body.data.updateStudents) {
+      for (const a of users.filter((u) => !u.customized)) {
+        const current = coachPlan(a.studentId)
+        db.coach.plans[a.studentId] = copyFor(latest.plan, current.startsOn, current.validUntil)
+        materialize(a.studentId)!.version = latest.version
+        updated++
+      }
+    }
+    return HttpResponse.json<PublishResult>({ summary: withUsage(t), updated, skipped: body.data.updateStudents ? skipped : [] })
   }),
 
   // Despublicar: sai do "Atribuir"; quem já tem continua com a cópia
@@ -247,7 +299,7 @@ export const coachPlanHandlers = [
     return new HttpResponse(null, { status: 204 })
   }),
 
-  // Cada aluno recebe uma cópia; a anterior deixa de valer
+  // Cada aluno recebe uma cópia da versão publicada; a anterior deixa de valer
   http.post('/api/coach/plans/:id/assign', async ({ params, request }) => {
     const t = templates().find((x) => x.id === params.id && !x.archived && x.status === 'published')
     if (!t) return notFound()
@@ -257,7 +309,11 @@ export const coachPlanHandlers = [
     if (!body.data.studentIds.every((id) => known.has(id))) return HttpResponse.json({ message: 'Aluno não encontrado' }, { status: 422 })
     await latency()
     const endsOn = toIsoDate(addDays(addWeeks(parseIsoDate(body.data.startsOn), t.durationWeeks), -1))
-    for (const id of body.data.studentIds) db.coach.planAssignments[id] = { templateId: t.id, startsOn: body.data.startsOn, endsOn }
+    const latest = latestOf(t)!
+    for (const id of body.data.studentIds) {
+      db.coach.plans[id] = copyFor(latest.plan, body.data.startsOn, endsOn) // substitui a anterior, inclusive ajustada
+      db.coach.planAssignments[id] = { templateId: t.id, startsOn: body.data.startsOn, endsOn, version: latest.version, customized: false }
+    }
     return new HttpResponse(null, { status: 204 })
   }),
 ]
