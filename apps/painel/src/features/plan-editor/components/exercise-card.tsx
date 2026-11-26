@@ -16,6 +16,8 @@ type ExerciseCardProps = {
   onMove: (delta: -1 | 1) => void
   onRemove: () => void
   onSwap: () => void
+  /** Ver ficha: sem −/+, mover, trocar e remover */
+  readOnly?: boolean
 }
 
 const kindColor = { warmup: 'text-warning', prep: 'text-info', working: 'text-primary' } as const
@@ -24,7 +26,7 @@ const kindDot = { warmup: 'bg-warning', prep: 'bg-info', working: 'bg-primary' }
 const describe = (exercise: Exercise | undefined) => (exercise ? `${musclesLine(exercise.primary, exercise.secondary)} · ${exercise.equipment}` : '')
 
 /** Desktop: cabeçalho com as válidas e os botões, e a tabela de séries já na fase escolhida. */
-export function ExerciseCardDesktop({ index, item, exercise, phase, first, last, onSets, onMove, onRemove }: ExerciseCardProps) {
+export function ExerciseCardDesktop({ index, item, exercise, phase, first, last, onSets, onMove, onRemove, readOnly = false }: ExerciseCardProps) {
   const name = exercise?.name ?? 'Exercício'
   const rows = setRows(item, phase)
   const iconButton = 'size-8.5 rounded-full border-input text-foreground-2'
@@ -39,10 +41,14 @@ export function ExerciseCardDesktop({ index, item, exercise, phase, first, last,
           </span>
           <span className="text-xs text-muted-foreground">{describe(exercise)}</span>
         </div>
-        <div className="w-44">
-          <Stepper label={`Séries válidas de ${name}`} value={item.workingSets} min={1} max={8} format={(v) => `${v} válidas`} onChange={onSets} />
-        </div>
-        <div className="flex gap-1">
+        {readOnly ? (
+          <span className="text-sm font-extrabold">{item.workingSets} válidas</span>
+        ) : (
+          <div className="w-44">
+            <Stepper label={`Séries válidas de ${name}`} value={item.workingSets} min={1} max={8} format={(v) => `${v} válidas`} onChange={onSets} />
+          </div>
+        )}
+        {!readOnly && <div className="flex gap-1">
           <Button variant="outline" size="icon-sm" aria-label={`Mover ${name} para cima`} disabled={first} onClick={() => onMove(-1)} className={iconButton}>
             <ChevronUp aria-hidden="true" />
           </Button>
@@ -52,7 +58,7 @@ export function ExerciseCardDesktop({ index, item, exercise, phase, first, last,
           <Button variant="outline" size="icon-sm" aria-label={`Remover ${name}`} onClick={onRemove} className={cn(iconButton, 'text-destructive hover:text-destructive')}>
             <X aria-hidden="true" />
           </Button>
-        </div>
+        </div>}
       </div>
       <table className="w-full border-separate border-spacing-y-0.5 text-[13px]">
         <thead>
@@ -84,7 +90,7 @@ export function ExerciseCardDesktop({ index, item, exercise, phase, first, last,
 }
 
 /** Celular: resumo das séries e ⋮ que abre Subir, Descer, Trocar e Remover logo abaixo. */
-export function ExerciseCardMobile({ index, item, exercise, phase, first, last, onSets, onMove, onRemove, onSwap }: ExerciseCardProps) {
+export function ExerciseCardMobile({ index, item, exercise, phase, first, last, onSets, onMove, onRemove, onSwap, readOnly = false }: ExerciseCardProps) {
   const [menu, setMenu] = useState(false)
   const name = exercise?.name ?? 'Exercício'
   const chip = 'flex h-6 items-center rounded-full px-2 text-[11px] font-bold'
@@ -97,9 +103,11 @@ export function ExerciseCardMobile({ index, item, exercise, phase, first, last, 
           <span className="text-[15px] font-extrabold">{name}</span>
           <span className="text-[11.5px] text-muted-foreground">{describe(exercise)}</span>
         </div>
-        <Button variant="ghost" size="icon-sm" aria-label={`Opções de ${name}`} aria-expanded={menu} onClick={() => setMenu(!menu)} className={cn('shrink-0', menu && 'bg-accent')}>
-          <MoreHorizontal aria-hidden="true" />
-        </Button>
+        {!readOnly && (
+          <Button variant="ghost" size="icon-sm" aria-label={`Opções de ${name}`} aria-expanded={menu} onClick={() => setMenu(!menu)} className={cn('shrink-0', menu && 'bg-accent')}>
+            <MoreHorizontal aria-hidden="true" />
+          </Button>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {item.warmupSets > 0 && <span className={cn(chip, 'bg-warning/14 text-warning')}>Aquec. {item.warmupSets}</span>}
@@ -111,11 +119,15 @@ export function ExerciseCardMobile({ index, item, exercise, phase, first, last, 
       </div>
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] font-bold text-foreground-2">Séries válidas</span>
-        <div className="w-36">
-          <Stepper label={`Séries válidas de ${name}`} value={item.workingSets} min={1} max={8} onChange={onSets} />
-        </div>
+        {readOnly ? (
+          <span className="text-sm font-extrabold">{item.workingSets} válidas</span>
+        ) : (
+          <div className="w-36">
+            <Stepper label={`Séries válidas de ${name}`} value={item.workingSets} min={1} max={8} onChange={onSets} />
+          </div>
+        )}
       </div>
-      {menu && (
+      {menu && !readOnly && (
         <div className="grid grid-cols-4 gap-1.5">
           <button type="button" disabled={first} onClick={() => onMove(-1)} className={action}>
             <ArrowUp aria-hidden="true" className="size-4" />

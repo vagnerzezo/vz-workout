@@ -16,7 +16,7 @@ import {
   type WorkoutDay,
   type WorkoutPlan,
 } from '@workspace/core'
-import { Button } from '@workspace/ui/components/button'
+import { Button, buttonVariants } from '@workspace/ui/components/button'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@workspace/ui/components/drawer'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@workspace/ui/components/dropdown-menu'
 import { Skeleton } from '@workspace/ui/components/skeleton'
@@ -30,6 +30,8 @@ import { useExercises, useSaveStudentPlan, useSaveTemplate, useStudentSource, us
 import { ExerciseCardDesktop, ExerciseCardMobile } from '../components/exercise-card'
 import { LibraryList } from '../components/library-list'
 import { PhasePicker } from '../components/phase-picker'
+import { PlanStatusBadge } from '../components/plan-status-badge'
+import { PlanViewActions } from '../components/plan-view-actions'
 import { VolumeAside, VolumeCollapsible } from '../components/volume-panel'
 import { usePlanDraft } from '../hooks/use-plan-draft'
 
@@ -44,11 +46,16 @@ function dayStats(day: WorkoutDay, multiplier: number) {
 
 type LibraryTarget = { mode: 'add' } | { mode: 'swap'; itemId: string; name: string }
 
+/** /fichas/:id/editar */
+export default function PlanEditorPage() {
+  return <PlanEditor />
+}
+
 /**
- * /fichas/:id/editar — editor de um modelo. Com `?aluno=` edita a cópia daquele aluno (o link do perfil);
+ * /fichas/:id/editar — editor de um modelo; com `readOnly`, a tela Ver (/fichas/:id) mostra a publicada sem controles. Com `?aluno=` edita a cópia daquele aluno (o link do perfil);
  * `?treino=` abre num dia. A ficha fica em rascunho na tela até "Salvar".
  */
-export default function PlanEditorPage() {
+export function PlanEditor({ readOnly = false }: { readOnly?: boolean }) {
   const { id = '' } = useParams()
   const [params, setParams] = useSearchParams()
   const studentId = params.get('aluno')
@@ -66,9 +73,9 @@ export default function PlanEditorPage() {
   const [savedNow, setSavedNow] = useState(false)
   const [assigning, setAssigning] = useState<PlanTemplateSummary | null>(null)
 
-  const source = studentId ? student.plan.data?.plan : (template.data?.draft ?? template.data?.published ?? undefined)
+  const source = studentId ? student.plan.data?.plan : readOnly ? (template.data?.published ?? template.data?.draft ?? undefined) : (template.data?.draft ?? template.data?.published ?? undefined)
   const loadedFor = useRef<string | null>(null)
-  const key = `${id}:${studentId ?? ''}`
+  const key = `${id}:${studentId ?? ''}:${readOnly}`
   const { dispatch } = draft
   useEffect(() => {
     if (source && loadedFor.current !== key) {
@@ -145,6 +152,7 @@ export default function PlanEditorPage() {
       onMove: (delta: -1 | 1) => draft.dispatch({ type: 'move', dayId: day.id, itemId: item.id, delta }),
       onRemove: () => draft.dispatch({ type: 'remove', dayId: day.id, itemId: item.id }),
       onSwap: () => setLibrary({ mode: 'swap', itemId: item.id, name: lib[item.exerciseId]?.name ?? 'Exercício' }),
+      readOnly,
     }
   }
 
@@ -194,7 +202,7 @@ export default function PlanEditorPage() {
         )
       })}
       </div>
-      {isDesktop && plan.days.length < 6 && (
+      {isDesktop && !readOnly && plan.days.length < 6 && (
         <button type="button" onClick={() => draft.dispatch({ type: 'addDay' })} className="h-11 shrink-0 rounded-full border border-dashed border-line-strong px-3.5 text-[13px] font-bold text-foreground-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           + Dia
         </button>
@@ -202,14 +210,27 @@ export default function PlanEditorPage() {
     </div>
   )
 
-  const empty = <p className="rounded-[18px] border border-dashed border-line-strong p-8 text-center text-sm text-muted-foreground">{isDesktop ? 'Adicione exercícios pela biblioteca ao lado.' : 'Nenhum exercício neste dia.'}</p>
+  const empty = <p className="rounded-[18px] border border-dashed border-line-strong p-8 text-center text-sm text-muted-foreground">{isDesktop && !readOnly ? 'Adicione exercícios pela biblioteca ao lado.' : 'Nenhum exercício neste dia.'}</p>
 
   const leaveDialog = <UnsavedChangesDialog dirty={draft.dirty} what="desta ficha" />
 
   const assignDrawer = (
     <AssignPlanDrawer template={assigning} students={students.data?.students ?? []} preselected={[]} now={new Date()} onClose={() => setAssigning(null)} onAssigned={() => {}} />
   )
-  const canAssign = !studentId && summary && !summary.archived
+  const canAssign = !studentId && summary && !summary.archived && summary.status === 'published'
+  const editLink = summary && !summary.archived && (
+    <Link to={`/fichas/${id}/editar`} className={buttonVariants({ size: 'lg', className: 'font-extrabold' })}>
+      Editar
+    </Link>
+  )
+  const draftNotice = readOnly && summary?.hasDraft && !summary.archived && (
+    <p role="status" className="flex flex-wrap items-center gap-x-2 rounded-2xl border border-warning/40 bg-warning/8 px-3.5 py-2.5 text-[13px]">
+      <span className="font-bold text-warning">Há alterações não publicadas</span>
+      <Link to={`/fichas/${id}/editar`} className="font-bold underline underline-offset-2">
+        Continuar editando
+      </Link>
+    </p>
+  )
 
   if (isDesktop) {
     return shell(
@@ -221,15 +242,22 @@ export default function PlanEditorPage() {
           <div className="flex min-w-0 grow basis-80 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
               {title}
-              {!renaming && (
+              {!renaming && !readOnly && (
                 <Button variant="ghost" size="icon-sm" aria-label="Renomear ficha" onClick={() => setRenaming(true)}>
                   <Pencil aria-hidden="true" />
                 </Button>
               )}
               <span className="flex h-6 items-center rounded-full bg-primary/12 px-2.5 text-[11px] font-extrabold text-primary">{studentId ? 'Ficha do aluno' : 'Modelo'}</span>
+              {summary && !studentId && <PlanStatusBadge summary={summary} />}
             </div>
             <span className="text-[13px] text-muted-foreground">{meta}</span>
           </div>
+          {readOnly && summary ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {editLink}
+              <PlanViewActions summary={summary} />
+            </div>
+          ) : (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="lg" onClick={() => toast('A pré-visualização no app chega em breve')} className="font-bold">
               Pré-visualizar no app
@@ -243,7 +271,9 @@ export default function PlanEditorPage() {
               {saving ? 'Salvando…' : 'Salvar'}
             </Button>
           </div>
+          )}
         </header>
+        {draftNotice}
 
         <section aria-labelledby="periodizacao" className="flex flex-col gap-2.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -255,13 +285,13 @@ export default function PlanEditorPage() {
           <PhasePicker phases={plan.phases} current={phase.id} onChange={setPhaseId} />
         </section>
 
-        <div className="grid grid-cols-[260px_minmax(0,1fr)] items-start gap-5 2xl:grid-cols-[280px_minmax(0,1fr)_300px]">
-          <section aria-labelledby="biblioteca" className="flex max-h-[calc(100vh-120px)] flex-col gap-3 rounded-[20px] border bg-card p-4 lg:sticky lg:top-5">
+        <div className={cn('grid items-start gap-5', readOnly ? 'grid-cols-[minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_300px]' : 'grid-cols-[260px_minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(0,1fr)_300px]')}>
+          {!readOnly && <section aria-labelledby="biblioteca" className="flex max-h-[calc(100vh-120px)] flex-col gap-3 rounded-[20px] border bg-card p-4 lg:sticky lg:top-5">
             <h2 id="biblioteca" className="text-[15px] font-extrabold">
               Biblioteca
             </h2>
             <LibraryList library={exercises.data} variant="aside" actionLabel={(e) => `Adicionar ${e.name} ao ${dayTitle(day)}`} onPick={(e) => draft.dispatch({ type: 'add', dayId: day.id, exerciseId: e.id })} />
-          </section>
+          </section>}
 
           <section aria-label="Treinos da ficha" className="flex min-w-0 flex-col gap-3.5">
             {dayTabs}
@@ -282,7 +312,7 @@ export default function PlanEditorPage() {
             {day.exercises.length === 0 && empty}
           </section>
 
-          <div className="col-start-2 2xl:col-start-auto">
+          <div className={readOnly ? undefined : 'col-start-2 2xl:col-start-auto'}>
             <VolumeAside volume={volume} phase={phase} />
           </div>
         </div>
@@ -300,8 +330,17 @@ export default function PlanEditorPage() {
         </Link>
         <div className="flex min-w-0 grow flex-col gap-0.5">
           {title}
-          <span className="truncate text-xs text-muted-foreground">{savedLabel}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            {summary && !studentId && <PlanStatusBadge summary={summary} />}
+            <span className="truncate text-xs text-muted-foreground">{savedLabel}</span>
+          </span>
         </div>
+        {readOnly && summary ? (
+          <>
+            {editLink}
+            <PlanViewActions summary={summary} />
+          </>
+        ) : (
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="Mais opções da ficha" className="shrink-0 rounded-full border-input" />}>
             <MoreHorizontal aria-hidden="true" />
@@ -315,7 +354,9 @@ export default function PlanEditorPage() {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        )}
       </header>
+      {draftNotice}
 
       <section aria-labelledby="fase-ficha" className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-2">
@@ -343,19 +384,21 @@ export default function PlanEditorPage() {
           <ExerciseCardMobile key={e.id} {...cardProps(i)} />
         ))}
         {day.exercises.length === 0 && empty}
-        <Button variant="outline" size="lg" onClick={() => setLibrary({ mode: 'add' })} className="h-12 border-dashed font-bold">
-          + Adicionar exercício
-        </Button>
+        {!readOnly && (
+          <Button variant="outline" size="lg" onClick={() => setLibrary({ mode: 'add' })} className="h-12 border-dashed font-bold">
+            + Adicionar exercício
+          </Button>
+        )}
       </section>
 
-      <div className="sticky bottom-[calc(100px+env(safe-area-inset-bottom))] z-10 grid grid-cols-[auto_1fr] gap-2 rounded-full border bg-background/95 p-1.5 backdrop-blur">
+      {!readOnly && <div className="sticky bottom-[calc(100px+env(safe-area-inset-bottom))] z-10 grid grid-cols-[auto_1fr] gap-2 rounded-full border bg-background/95 p-1.5 backdrop-blur">
         <Button variant="outline" size="lg" onClick={() => toast('A pré-visualização no app chega em breve')} className="font-bold">
           Ver como aluno
         </Button>
         <Button size="lg" disabled={!draft.dirty || saving} onClick={save} className="font-extrabold">
           {saving ? 'Salvando…' : draft.dirty ? 'Salvar alterações' : 'Salvo'}
         </Button>
-      </div>
+      </div>}
 
       <Drawer open={library !== null} onOpenChange={(open) => !open && setLibrary(null)}>
         <DrawerContent className="mx-auto max-w-[560px] rounded-t-[26px] pb-[env(safe-area-inset-bottom)]">

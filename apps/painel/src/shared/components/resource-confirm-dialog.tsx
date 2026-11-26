@@ -13,6 +13,7 @@ import {
 const intents = {
   archive: { action: 'Arquivar', pending: 'Arquivando…', destructive: true },
   restore: { action: 'Restaurar', pending: 'Restaurando…', destructive: false },
+  unpublish: { action: 'Despublicar', pending: 'Despublicando…', destructive: false },
   delete: { action: 'Excluir', pending: 'Excluindo…', destructive: true },
 } as const
 

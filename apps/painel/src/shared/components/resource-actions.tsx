@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactElement } from 'react'
-import { Archive, ArchiveRestore, Copy, Eye, MessageCircle, MoreHorizontal, Pencil, Phone, Power, PowerOff, Send, Trash2, type LucideIcon } from 'lucide-react'
+import { Archive, ArchiveRestore, Copy, Eye, EyeOff, History, MessageCircle, MoreHorizontal, Pencil, Phone, Power, PowerOff, Send, Trash2, Upload, type LucideIcon } from 'lucide-react'
 import { Button } from '@workspace/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@workspace/ui/components/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip'
@@ -10,6 +10,9 @@ export const resourceActions = {
   view: { icon: Eye, label: 'Visualizar' },
   edit: { icon: Pencil, label: 'Editar' },
   duplicate: { icon: Copy, label: 'Duplicar' },
+  history: { icon: History, label: 'Histórico de versões' },
+  publish: { icon: Upload, label: 'Publicar' },
+  unpublish: { icon: EyeOff, label: 'Despublicar' },
   chat: { icon: MessageCircle, label: 'Conversar' },
   whatsapp: { icon: Phone, label: 'Abrir WhatsApp' },
   resend: { icon: Send, label: 'Reenviar convite' },
