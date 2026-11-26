@@ -164,7 +164,7 @@ describe('Fichas de treino', () => {
     const dialog = await screen.findByRole('alertdialog', { name: `Excluir ${name}?` })
     await user.click(within(dialog).getByRole('button', { name: 'Excluir' }))
     await waitFor(() => expect(screen.queryByRole('article', { name })).not.toBeInTheDocument())
-    expect(tab(/^Modelos/)).toHaveTextContent('7')
+    await waitFor(() => expect(tab(/^Modelos/)).toHaveTextContent('7')) // o diálogo fecha logo depois da lista recarregar
   })
 
   it('arquivada: menu só com Duplicar, Restaurar e Excluir', async () => {

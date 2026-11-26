@@ -113,6 +113,18 @@ describe('Ver ficha (só leitura)', () => {
     expect(items).toEqual(['Duplicar', 'Restaurar', 'Excluir'])
   })
 
+  it('despublicada: o menu tem Publicar e publica de novo a v1', async () => {
+    await send('POST', '/api/coach/plans/tpl_ppl/unpublish')
+    const { user } = await openView()
+    expect(screen.getByText('Rascunho')).toBeInTheDocument()
+    await openMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: 'Publicar' }))
+    const dialog = await screen.findByRole('alertdialog', { name: `Publicar v1 de ${PPL}?` })
+    await user.click(within(dialog).getByRole('button', { name: 'Publicar' }))
+    expect((await screen.findAllByText(/^Ficha publicada \(v1\)/)).length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getByText('v1 · Publicada')).toBeInTheDocument())
+  })
+
   it('link antigo com ?aluno= vai para o editor', async () => {
     const { router } = renderApp('/fichas/plan_hipertrofia_b2?aluno=stu_renato')
     await waitFor(() => expect(router.state.location.pathname).toBe('/fichas/plan_hipertrofia_b2/editar'))

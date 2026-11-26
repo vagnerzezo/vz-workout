@@ -8,12 +8,12 @@ import { exerciseLibrary } from '../fixtures/renato-plan'
 import { conversationOf, sendFromCoach } from './coach-chat'
 import { students } from './coach'
 import { allDietTemplates } from './coach-diets'
-import { exerciseInAnyPlan, exerciseUsage } from './coach-plans'
+import { exerciseInAnyPlan, exerciseUsage, usageContext, type UsageContext } from './coach-plans'
 
 /** Duração estável por exercício (15 a 31 s), para os que têm vídeo. */
 const seconds = (id: string) => 15 + ([...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 17)
 
-function enrich(e: Exercise & Partial<LibraryExercise>, base: Exercise[]): LibraryExercise {
+function enrich(e: Exercise & Partial<LibraryExercise>, base: Exercise[], ctx: UsageContext): LibraryExercise {
   const extra = exerciseExtras[e.id] ?? {}
   const sameMuscle = base.filter((x) => x.id !== e.id && x.primary === e.primary).map((x) => x.id)
   return {
@@ -22,16 +22,23 @@ function enrich(e: Exercise & Partial<LibraryExercise>, base: Exercise[]): Libra
     steps: e.steps ?? extra.steps ?? genericSteps,
     alternatives: e.alternatives ?? extra.alternatives ?? sameMuscle.slice(0, 3),
     videoSeconds: e.videoSeconds !== undefined ? e.videoSeconds : extra.videoSeconds !== undefined ? extra.videoSeconds : seconds(e.id),
-    uses: exerciseUsage(e.id).count,
+    uses: exerciseUsage(e.id, ctx).count,
   }
+}
+
+/** Ids da biblioteca atual (sem montar contagens): basta para saber se um exercício ainda existe. */
+export function libraryExerciseIds(): Set<string> {
+  const { deleted } = db.coach.library
+  return new Set([...db.coach.library.mine, ...coachExercises, ...exerciseLibrary].map((e) => e.id).filter((id) => !deleted.includes(id)))
 }
 
 /** Toda a biblioteca: os do treinador (cadastrados e os do canvas) e a base. O editor de ficha usa esta mesma lista. */
 export function libraryExercises(): LibraryExercise[] {
   const { edited, deleted } = db.coach.library
   const raw = [...db.coach.library.mine, ...coachExercises, ...exerciseLibrary].filter((e) => !deleted.includes(e.id)).map((e) => edited[e.id] ?? e)
+  const ctx = usageContext() // fichas e alunos uma vez só, não uma vez por exercício
   return raw.map((e) => {
-    const x = enrich(e, raw)
+    const x = enrich(e, raw, ctx)
     return { ...x, alternatives: x.alternatives.filter((id) => !deleted.includes(id)) }
   })
 }

@@ -4,12 +4,15 @@ import { studentsUsingLabel, type PlanTemplateSummary } from '@workspace/core'
 import { ResourceActionMenu } from '../../../shared/components/resource-actions'
 import { ResourceConfirmDialog } from '../../../shared/components/resource-confirm-dialog'
 import { runAction } from '../../../shared/lib/run-action'
-import { useArchivePlan, useDeletePlan, useDuplicatePlan, useUnarchivePlan, useUnpublishPlan } from '../../plans/api/queries'
+import { toast } from 'sonner'
+import { useArchivePlan, useDeletePlan, useDuplicatePlan, usePlans, useUnarchivePlan, useUnpublishPlan } from '../../plans/api/queries'
+import { usePublishTemplate } from '../api/queries'
+import { PublishDialog, publishedToast } from './publish-dialog'
 import { VersionsDrawer } from './versions-drawer'
 
-type Confirm = 'archive' | 'unpublish' | 'delete' | null
+type Confirm = 'archive' | 'unpublish' | 'delete' | 'publish' | null
 
-/** Menu ⋯ da ficha no modo leitura: histórico, despublicar, duplicar, arquivar/restaurar e excluir (só sem alunos). */
+/** Menu ⋯ da ficha no modo leitura: publicar, histórico, despublicar, duplicar, arquivar/restaurar e excluir (só sem alunos). */
 export function PlanViewActions({ summary: t, extra = [] }: { summary: PlanTemplateSummary; extra?: Parameters<typeof ResourceActionMenu>[0]['actions'] }) {
   const navigate = useNavigate()
   const [history, setHistory] = useState(false)
@@ -19,6 +22,19 @@ export function PlanViewActions({ summary: t, extra = [] }: { summary: PlanTempl
   const unarchive = useUnarchivePlan()
   const unpublish = useUnpublishPlan()
   const remove = useDeletePlan()
+  const publish = usePublishTemplate()
+  const plans = usePlans()
+  const publishNow = (updateStudents: boolean) =>
+    publish.mutate(
+      { id: t.id, updateStudents },
+      {
+        onSuccess: (r) => {
+          setConfirm(null)
+          toast.success(publishedToast(r))
+        },
+        onError: () => toast.error('Não foi possível publicar. Tente de novo.'),
+      },
+    )
   const inUse = t.studentsUsing > 0
   const close = (ok: boolean) => ok && setConfirm(null)
 
@@ -30,6 +46,7 @@ export function PlanViewActions({ summary: t, extra = [] }: { summary: PlanTempl
         triggerClassName="shrink-0 rounded-full border-input"
         actions={[
           ...extra,
+          { kind: 'publish', onSelect: () => (t.studentsUsing > 0 ? setConfirm('publish') : publishNow(false)), when: !t.archived && (t.hasDraft || t.status === 'draft') },
           { kind: 'history', onSelect: () => setHistory(true), when: !t.archived && t.version !== null },
           { kind: 'unpublish', onSelect: () => setConfirm('unpublish'), when: !t.archived && t.status === 'published' },
           { kind: 'duplicate', onSelect: () => void runAction(() => duplicate.mutateAsync(t.id).then((c) => navigate(`/fichas/${c.id}/editar`)), { success: `Cópia de “${t.name}” criada`, error: 'Não foi possível duplicar.' }) },
@@ -38,6 +55,7 @@ export function PlanViewActions({ summary: t, extra = [] }: { summary: PlanTempl
           { kind: 'delete', label: inUse ? `Excluir — ${t.studentsUsing === 1 ? '1 aluno usa' : `${t.studentsUsing} alunos usam`}; arquive` : undefined, disabled: inUse, onSelect: () => setConfirm('delete') },
         ]}
       />
+      {confirm === 'publish' && <PublishDialog template={t} assigned={plans.data?.assigned ?? []} open pending={publish.isPending} onOpenChange={(o) => !o && setConfirm(null)} onConfirm={publishNow} />}
       <VersionsDrawer templateId={t.id} open={history} onOpenChange={setHistory} current={t.version} hasDraft={t.hasDraft} />
       <ResourceConfirmDialog
         intent="unpublish"

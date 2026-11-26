@@ -185,6 +185,16 @@ describe('Editor de ficha: publicar', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
+  it('desfazer a mudança e publicar: avisa que não há nada novo, sem erro', async () => {
+    const { user } = await openEditor()
+    await user.click(screen.getByRole('button', { name: 'Aumentar Séries válidas de Crucifixo' }))
+    await user.click(screen.getByRole('button', { name: 'Diminuir Séries válidas de Crucifixo' }))
+    await user.click(screen.getByRole('button', { name: 'Publicar' }))
+    expect((await screen.findAllByText('Nada novo para publicar: a ficha está igual à v1')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Não foi possível publicar/)).not.toBeInTheDocument()
+  })
+
   it('nada para publicar: botão desativado', async () => {
     await openEditor()
     expect(screen.getByRole('button', { name: 'Publicar' })).toBeDisabled()

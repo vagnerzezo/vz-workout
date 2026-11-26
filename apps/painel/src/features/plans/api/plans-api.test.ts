@@ -218,6 +218,16 @@ describe('API de fichas: cópias dos alunos', () => {
     expect((await call('DELETE', '/coach/plans/tpl_glute')).status).toBe(204)
   })
 
+  it('excluir modelo de aluno arquivado: ao voltar, ele mantém a cópia (sem modelo)', async () => {
+    const [only] = await assignedOf('tpl_glute')
+    const glute = (await template('tpl_glute')).published!
+    await call('POST', '/coach/students/archive', { ids: [only!.studentId] })
+    expect((await call('DELETE', '/coach/plans/tpl_glute')).status).toBe(204)
+    await call('POST', '/coach/students/unarchive', { ids: [only!.studentId] })
+    expect((await studentPlan(only!.studentId)).days.map((d) => d.name)).toEqual(glute.days.map((d) => d.name))
+    expect((await list()).assigned.find((a) => a.studentId === only!.studentId)).toMatchObject({ templateId: null, version: null })
+  })
+
   it('exercício só no rascunho aparece em "Usado em" e não pode ser excluído', async () => {
     const plan = (await template('tpl_home')).published!
     const withEx = structuredClone(plan)

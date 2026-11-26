@@ -164,6 +164,11 @@ export function PlanEditor({ readOnly = false }: { readOnly?: boolean }) {
         toast.error('Não foi possível salvar. Tente de novo.')
         return
       }
+      // Desfez tudo: o rascunho igual à publicada some, e não há versão nova a criar
+      if (!current.hasDraft && current.status === 'published') {
+        toast(`Nada novo para publicar: a ficha está igual à v${current.version}`)
+        return
+      }
     }
     if (current.studentsUsing > 0) setPublishing(current)
     else publishNow(false)

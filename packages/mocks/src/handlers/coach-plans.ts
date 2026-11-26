@@ -9,7 +9,7 @@ import { renatoMe } from '../fixtures/renato'
 import { templatePlan } from '../fixtures/template-plans'
 import { coachPlan } from '../live-plan'
 import { students } from './coach'
-import { libraryExercises } from './coach-library'
+import { libraryExerciseIds, libraryExercises } from './coach-library'
 
 const templates = () => (db.coach.templates ??= planTemplates(new Date()))
 
@@ -57,7 +57,7 @@ function baseTemplates(): Map<string, string> {
 }
 
 /** De onde veio a ficha do aluno e se ela foi ajustada. */
-export type PlanOrigin = { templateId: string; version: number; customized: boolean }
+export type PlanOrigin = { templateId: string | null; version: number | null; customized: boolean }
 
 /** A atribuição gravada ou, no fixture, o modelo da carteira em v1 (o Renato já começa ajustado: tem a ficha dele). */
 export function originOf(studentId: string, base = baseTemplates()): PlanOrigin | null {
@@ -73,7 +73,7 @@ const copyFor = (plan: WorkoutPlan, startsOn: string, validUntil: string): Worko
 /** Aluno do fixture ainda sem cópia gravada: copia a versão de origem (null para quem não tem origem ou já é ajustado). */
 export function originPlan(studentId: string, endsOn?: string | null): WorkoutPlan | null {
   const o = originOf(studentId)
-  const t = o && !o.customized ? templateById(o.templateId) : undefined
+  const t = o?.templateId && !o.customized ? templateById(o.templateId) : undefined
   const v = t && (versionsOf(t).find((x) => x.version === o!.version) ?? latestOf(t))
   if (!v) return null
   const end = endsOn ?? students(new Date()).find((x) => x.id === studentId)?.planEndsOn ?? v.plan.validUntil
@@ -121,8 +121,12 @@ export function exerciseInAnyPlan(exerciseId: string): boolean {
 }
 
 /** Fichas que usam o exercício: cada modelo e as cópias dos alunos que o usam (o "Usado em 18 fichas"). */
-export function exerciseUsage(exerciseId: string) {
-  const { templates: list, assigned } = coachPlans()
+/** Fichas e cópias dos alunos, calculadas uma vez para várias contagens de "Usado em". */
+export type UsageContext = CoachPlans
+export const usageContext = (): UsageContext => coachPlans()
+
+export function exerciseUsage(exerciseId: string, ctx: UsageContext = coachPlans()) {
+  const { templates: list, assigned } = ctx
   const uses = (p: WorkoutPlan) => p.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId))
   const items = list
     .filter((t) => !t.archived)
@@ -249,7 +253,7 @@ export const coachPlanHandlers = [
     const v = versionsOf(t).find((x) => x.version === Number(params.n))
     if (!v) return HttpResponse.json({ message: 'Versão não encontrada' }, { status: 404 })
     await latency()
-    const known = new Set(libraryExercises().map((e) => e.id))
+    const known = libraryExerciseIds()
     const { plan, removed } = dropMissingExercises(structuredClone(v.plan), known)
     const before = cardPlan(t)
     const today = toIsoDate(new Date())
@@ -265,6 +269,13 @@ export const coachPlanHandlers = [
     if (!t) return notFound()
     if (withUsage(t).studentsUsing > 0) return HttpResponse.json({ message: 'Ficha em uso por alunos: arquive em vez de excluir' }, { status: 409 })
     await latency()
+    // Alunos arquivados que usavam o modelo ficam com a cópia, sem vínculo (ao voltar, não perdem a ficha)
+    const base = baseTemplates()
+    for (const s of students(new Date())) {
+      if (originOf(s.id, base)?.templateId !== t.id) continue
+      db.coach.plans[s.id] = coachPlan(s.id)
+      Object.assign(materialize(s.id)!, { templateId: null, version: null })
+    }
     templates().splice(templates().indexOf(t), 1)
     delete db.coach.templateVersions[t.id]
     delete db.coach.templateDrafts[t.id]
