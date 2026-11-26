@@ -1,12 +1,14 @@
 # Estado atual do projeto — ponto de retomada
 
-**Atualizado em:** 19/11/2026
+**Atualizado em:** 25/11/2026
 **Branch:** `main`
 **Publicado em:** https://vzworkout.vercel.app (aluno na raiz, painel em `/admin`)
 
-## ▶ Onde paramos (19/11/2026)
+## ▶ Onde paramos (25/11/2026)
 
-- **Último commit:** `476756f feat(painel): editar e excluir exercício próprio na biblioteca`. Árvore limpa na `main`, **ainda não enviada** ao GitHub (sem `git push`) nem publicada na Vercel.
+- **Último commit:** `0fe5867 docs: ponto de retomada após as etapas 1 a 3`. `main` já enviada ao GitHub (igual a `origin/main` em 25/11). Publicação na Vercel não conferida.
+- Nada novo feito entre 19/11 e 25/11; segue parado aguardando as duas decisões abaixo para iniciar a etapa 4.
+- Alterações soltas em `chat-page.tsx` (espaçamento) e `kpi-grid.tsx` (rótulo do KPI duplicado, acidental) foram descartadas em 26/11.
 - **Etapas 1, 2 e 3 do plano concluídas** (detalhes abaixo).
 - **Próximo passo: Etapa 4 — fichas de treino** (`doc/PLANO-ETAPA-1-GERENCIAMENTO-PAINEL.md`, seção "Etapa 4"):
   1. Exclusão protegida: só modelo sem alunos usando (`studentsUsing === 0`); com vínculo, só arquivar.
