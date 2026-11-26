@@ -2,6 +2,9 @@ import { z } from 'zod'
 import { Experience } from './auth'
 import { WorkoutPlan } from './workout'
 
+export const PlanStatus = z.enum(['draft', 'published'])
+export type PlanStatus = z.infer<typeof PlanStatus>
+
 export const PlanGoal = z.enum(['hypertrophy', 'fatLoss', 'strength', 'conditioning'])
 export type PlanGoal = z.infer<typeof PlanGoal>
 
@@ -19,6 +22,9 @@ export const PlanTemplateSummary = z.object({
   studentsUsing: z.number().int().min(0),
   updatedAt: z.iso.date(),
   archived: z.boolean(),
+  status: PlanStatus, // rascunho (nunca publicada ou despublicada) ou publicada
+  version: z.number().int().min(1).nullable(), // última versão publicada; null = nunca publicada
+  hasDraft: z.boolean(), // há rascunho diferente da publicada
 })
 export type PlanTemplateSummary = z.infer<typeof PlanTemplateSummary>
 
@@ -29,6 +35,8 @@ export const AssignedPlan = z.object({
   planName: z.string(),
   templateId: z.string().nullable(), // null = montada do zero para o aluno
   validUntil: z.iso.date(),
+  version: z.number().int().min(1).nullable(), // versão do modelo que o aluno tem
+  customized: z.boolean(), // a ficha do aluno foi ajustada: publicar não atualiza
 })
 export type AssignedPlan = z.infer<typeof AssignedPlan>
 
@@ -46,6 +54,26 @@ export const AssignPlan = z.object({
 })
 export type AssignPlan = z.infer<typeof AssignPlan>
 
-/** GET /coach/plans/:id e resposta do PUT: o modelo inteiro, para o editor. */
-export const PlanTemplate = z.object({ summary: PlanTemplateSummary, plan: WorkoutPlan })
+/** GET /coach/plans/:id e resposta do PUT: a publicada e o rascunho (pelo menos um existe). */
+export const PlanTemplate = z.object({ summary: PlanTemplateSummary, published: WorkoutPlan.nullable(), draft: WorkoutPlan.nullable() })
 export type PlanTemplate = z.infer<typeof PlanTemplate>
+
+/** GET /coach/plans/:id/versions (mais recente primeiro) */
+export const PlanVersion = z.object({ version: z.number().int().min(1), publishedAt: z.iso.datetime(), name: z.string(), days: z.number().int().min(1) })
+export type PlanVersion = z.infer<typeof PlanVersion>
+export const PlanVersions = z.array(PlanVersion)
+
+/** POST /coach/plans/:id/publish */
+export const PublishPlan = z.object({ updateStudents: z.boolean() })
+export type PublishPlan = z.infer<typeof PublishPlan>
+
+export const PublishResult = z.object({
+  summary: PlanTemplateSummary,
+  updated: z.number().int().min(0),
+  skipped: z.array(z.object({ studentId: z.string(), studentName: z.string() })), // com ajuste próprio
+})
+export type PublishResult = z.infer<typeof PublishResult>
+
+/** POST /coach/plans/:id/versions/:n/restore */
+export const RestoreResult = z.object({ template: PlanTemplate, removedExercises: z.number().int().min(0) })
+export type RestoreResult = z.infer<typeof RestoreResult>

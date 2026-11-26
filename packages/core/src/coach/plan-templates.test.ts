@@ -18,6 +18,9 @@ const tpl = (over: Partial<PlanTemplateSummary>): PlanTemplateSummary => ({
   studentsUsing: 0,
   updatedAt: '2026-10-14',
   archived: false,
+  status: 'published',
+  version: 1,
+  hasDraft: false,
   ...over,
 })
 
