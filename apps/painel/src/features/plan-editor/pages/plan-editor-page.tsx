@@ -26,7 +26,9 @@ import { UnsavedChangesDialog } from '../../../shared/components/unsaved-changes
 import { useIsDesktop } from '../../../shared/hooks/use-is-desktop'
 import { AssignPlanDrawer } from '../../plans/components/assign-plan-drawer'
 import { useStudents } from '../../students/api/queries'
-import { useExercises, useSaveStudentPlan, useSaveTemplate, useStudentSource, useTemplate } from '../api/queries'
+import { useExercises, usePublishPlan, useSaveStudentPlan, useSaveTemplate, useStudentSource, useTemplate } from '../api/queries'
+import { usePlans } from '../../plans/api/queries'
+import { PublishDialog, publishedToast } from '../components/publish-dialog'
 import { ExerciseCardDesktop, ExerciseCardMobile } from '../components/exercise-card'
 import { LibraryList } from '../components/library-list'
 import { PhasePicker } from '../components/phase-picker'
@@ -72,6 +74,9 @@ export function PlanEditor({ readOnly = false }: { readOnly?: boolean }) {
   const [renaming, setRenaming] = useState(false)
   const [savedNow, setSavedNow] = useState(false)
   const [assigning, setAssigning] = useState<PlanTemplateSummary | null>(null)
+  const [publishing, setPublishing] = useState<PlanTemplateSummary | null>(null)
+  const publish = usePublishPlan(id)
+  const plans = usePlans()
 
   const source = studentId ? student.plan.data?.plan : readOnly ? (template.data?.published ?? template.data?.draft ?? undefined) : (template.data?.draft ?? template.data?.published ?? undefined)
   const loadedFor = useRef<string | null>(null)
@@ -128,11 +133,50 @@ export function PlanEditor({ readOnly = false }: { readOnly?: boolean }) {
     const done = (saved: WorkoutPlan) => {
       draft.dispatch({ type: 'load', plan: saved })
       setSavedNow(true)
-      toast.success(studentId ? `Ficha de ${student.detail.data!.student.fullName.split(' ')[0]} salva` : 'Ficha salva')
+      toast.success(studentId ? `Ficha de ${student.detail.data!.student.fullName.split(' ')[0]} salva` : 'Rascunho salvo')
     }
     if (studentId) saveStudent.mutate(plan, { onSuccess: () => done(plan), onError })
     else saveTemplate.mutate(plan, { onSuccess: (r) => done((r.draft ?? r.published)!), onError })
   }
+
+  const publishNow = (updateStudents: boolean) =>
+    publish.mutate(
+      { updateStudents },
+      {
+        onSuccess: (r) => {
+          setPublishing(null)
+          toast.success(publishedToast(r))
+        },
+        onError: () => toast.error('Não foi possível publicar. Tente de novo.'),
+      },
+    )
+
+  /** Publicar: salva antes o que está na tela; com alunos usando, pergunta se atualiza a ficha deles. */
+  const startPublish = async () => {
+    let current = summary!
+    if (draft.dirty) {
+      try {
+        const saved = await saveTemplate.mutateAsync(plan)
+        draft.dispatch({ type: 'load', plan: (saved.draft ?? saved.published)! })
+        setSavedNow(true)
+        current = saved.summary
+      } catch {
+        toast.error('Não foi possível salvar. Tente de novo.')
+        return
+      }
+    }
+    if (current.studentsUsing > 0) setPublishing(current)
+    else publishNow(false)
+  }
+  const canPublish = !studentId && !!summary && !summary.archived && (draft.dirty || summary.hasDraft || summary.status === 'draft')
+  const publishButton = !studentId && summary && (
+    <Button size="lg" disabled={!canPublish || saving || publish.isPending} onClick={() => void startPublish()} className="px-5 font-extrabold">
+      {publish.isPending ? 'Publicando…' : 'Publicar'}
+    </Button>
+  )
+  const publishDialog = publishing && (
+    <PublishDialog template={publishing} assigned={plans.data?.assigned ?? []} open pending={publish.isPending} onOpenChange={(o) => !o && setPublishing(null)} onConfirm={publishNow} />
+  )
 
   const savedLabel = draft.dirty ? 'alterações não salvas' : savedNow ? 'salvo agora' : `atualizada em ${shortDate(parseIsoDate(plan.updatedAt))}`
   const meta = studentId
@@ -267,9 +311,10 @@ export function PlanEditor({ readOnly = false }: { readOnly?: boolean }) {
                 Atribuir a alunos
               </Button>
             )}
-            <Button size="lg" disabled={!draft.dirty || saving} onClick={save} className="px-5 font-extrabold">
-              {saving ? 'Salvando…' : 'Salvar'}
+            <Button variant={studentId ? 'default' : 'outline'} size="lg" disabled={!draft.dirty || saving} onClick={save} className="px-5 font-extrabold">
+              {saving ? 'Salvando…' : studentId ? 'Salvar' : 'Salvar rascunho'}
             </Button>
+            {publishButton}
           </div>
           )}
         </header>
@@ -317,6 +362,7 @@ export function PlanEditor({ readOnly = false }: { readOnly?: boolean }) {
           </div>
         </div>
         {assignDrawer}
+        {publishDialog}
         {leaveDialog}
       </>,
     )
@@ -347,6 +393,7 @@ export function PlanEditor({ readOnly = false }: { readOnly?: boolean }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-44">
             <DropdownMenuItem onClick={() => setRenaming(true)}>Renomear</DropdownMenuItem>
+            {!studentId && <DropdownMenuItem onClick={() => toast('A pré-visualização no app chega em breve')}>Ver como aluno</DropdownMenuItem>}
             {canAssign && (
               <DropdownMenuItem disabled={draft.dirty} onClick={() => setAssigning(summary)}>
                 Atribuir a alunos
@@ -391,14 +438,26 @@ export function PlanEditor({ readOnly = false }: { readOnly?: boolean }) {
         )}
       </section>
 
-      {!readOnly && <div className="sticky bottom-[calc(100px+env(safe-area-inset-bottom))] z-10 grid grid-cols-[auto_1fr] gap-2 rounded-full border bg-background/95 p-1.5 backdrop-blur">
-        <Button variant="outline" size="lg" onClick={() => toast('A pré-visualização no app chega em breve')} className="font-bold">
-          Ver como aluno
-        </Button>
-        <Button size="lg" disabled={!draft.dirty || saving} onClick={save} className="font-extrabold">
-          {saving ? 'Salvando…' : draft.dirty ? 'Salvar alterações' : 'Salvo'}
-        </Button>
-      </div>}
+      {!readOnly && (
+        <div className="sticky bottom-[calc(100px+env(safe-area-inset-bottom))] z-10 grid grid-cols-[auto_1fr] gap-2 rounded-full border bg-background/95 p-1.5 backdrop-blur">
+          {studentId ? (
+            <Button variant="outline" size="lg" onClick={() => toast('A pré-visualização no app chega em breve')} className="font-bold">
+              Ver como aluno
+            </Button>
+          ) : (
+            <Button variant="outline" size="lg" disabled={!draft.dirty || saving} onClick={save} className="font-bold">
+              {saving ? 'Salvando…' : draft.dirty ? 'Salvar rascunho' : 'Salvo'}
+            </Button>
+          )}
+          {studentId ? (
+            <Button size="lg" disabled={!draft.dirty || saving} onClick={save} className="font-extrabold">
+              {saving ? 'Salvando…' : draft.dirty ? 'Salvar alterações' : 'Salvo'}
+            </Button>
+          ) : (
+            publishButton
+          )}
+        </div>
+      )}
 
       <Drawer open={library !== null} onOpenChange={(open) => !open && setLibrary(null)}>
         <DrawerContent className="mx-auto max-w-[560px] rounded-t-[26px] pb-[env(safe-area-inset-bottom)]">
@@ -421,6 +480,7 @@ export function PlanEditor({ readOnly = false }: { readOnly?: boolean }) {
         </DrawerContent>
       </Drawer>
       {assignDrawer}
+      {publishDialog}
       {leaveDialog}
     </>,
   )

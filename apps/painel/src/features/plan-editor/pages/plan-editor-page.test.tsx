@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
+import { namesPreview, type CoachPlans, type WorkoutPlan } from '@workspace/core'
 import { renderApp } from '../../../test/render-app'
 
 // Relógio fixo: quarta, 21/10/2026, 20h. O setup responde "não" ao matchMedia: abre a versão do celular.
@@ -77,8 +78,8 @@ describe('Editor de ficha (celular)', () => {
     await user.click(within(last).getByRole('button', { name: 'Remover' }))
     expect(exercisesOf('Treino A — Push')).toHaveLength(6)
 
-    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
-    expect(await screen.findByText('Ficha salva')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    expect(await screen.findByText('Rascunho salvo')).toBeInTheDocument()
     expect(screen.getByText('salvo agora')).toBeInTheDocument()
     const saved = await fetchJson('/api/coach/plans/tpl_ppl')
     expect(saved.draft.days[0].exercises.map((e: { exerciseId: string }) => e.exerciseId).slice(0, 2)).toEqual(['ex_bench_press', 'ex_incline_press_machine'])
@@ -93,8 +94,8 @@ describe('Editor de ficha (celular)', () => {
     await user.clear(input)
     await user.type(input, 'PPL + UL — bloco 3{Enter}')
     expect(screen.getByRole('heading', { level: 1, name: 'PPL + UL — bloco 3' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
-    await screen.findByText('Ficha salva')
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    await screen.findByText('Rascunho salvo')
     const card = async () => (await fetchJson('/api/coach/plans')).templates.find((t: { id: string }) => t.id === 'tpl_ppl')
     expect(await card()).toMatchObject({ name: 'Hipertrofia — Push/Pull/Legs + Upper/Lower', hasDraft: true }) // o card mostra a publicada
     await fetch('/api/coach/plans/tpl_ppl/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updateStudents: false }) })
@@ -132,6 +133,75 @@ describe('Editor de ficha (celular)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Nova ficha' }, { timeout: 3000 })).toBeInTheDocument()
     expect(router.state.location.pathname).toMatch(/^\/fichas\/tpl_\d+\/editar$/)
     expect(screen.getByText('Nenhum exercício neste dia.')).toBeInTheDocument()
+  })
+})
+
+describe('Editor de ficha: publicar', () => {
+  const plans = async () => (await fetchJson('/api/coach/plans')) as CoachPlans
+  const pplUsers = async () => (await plans()).assigned.filter((a) => a.templateId === 'tpl_ppl')
+  const studentPlan = async (id: string) => ((await fetchJson(`/api/coach/students/${id}/workout-plan`)) as { plan: WorkoutPlan }).plan
+  const crucifixo = (p: WorkoutPlan) => p.days[0]!.exercises.find((e) => e.exerciseId === 'ex_fly')!.workingSets
+
+  it('publicar com alunos: pergunta, lista quem tem ajuste e atualiza os demais', async () => {
+    const users = await pplUsers()
+    const customized = users.filter((u) => u.customized)
+    const plain = users.find((u) => !u.customized)!
+    const before = crucifixo(await studentPlan(plain.studentId))
+    const { user } = await openEditor()
+    await user.click(screen.getByRole('button', { name: 'Aumentar Séries válidas de Crucifixo' })) // sem salvar: Publicar salva antes
+    await user.click(screen.getByRole('button', { name: 'Publicar' }))
+    const dialog = await screen.findByRole('alertdialog', { name: `Publicar v2 de ${PPL}?` })
+    const box = within(dialog).getByRole('checkbox', { name: `Atualizar também a ficha dos ${users.length - customized.length} alunos que usam` })
+    expect(box).toBeChecked()
+    if (customized.length > 0) expect(dialog).toHaveTextContent(`continua${customized.length === 1 ? '' : 'm'} como est${customized.length === 1 ? 'á' : 'ão'}: ${namesPreview(customized.map((c) => c.studentName))}`)
+    await user.click(within(dialog).getByRole('button', { name: 'Publicar' }))
+    expect((await screen.findAllByText(/^Ficha publicada \(v2\)/)).length).toBeGreaterThan(0)
+    expect(crucifixo(await studentPlan(plain.studentId))).toBe(before + 1)
+    const t = await fetchJson('/api/coach/plans/tpl_ppl')
+    expect(t.summary).toMatchObject({ version: 2, hasDraft: false })
+  })
+
+  it('publicar sem marcar: a ficha dos alunos não muda', async () => {
+    const plain = (await pplUsers()).find((u) => !u.customized)!
+    const before = crucifixo(await studentPlan(plain.studentId))
+    const { user } = await openEditor()
+    await user.click(screen.getByRole('button', { name: 'Aumentar Séries válidas de Crucifixo' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    await screen.findByRole('button', { name: 'Salvo' })
+    await user.click(screen.getByRole('button', { name: 'Publicar' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: 'Publicar' }))
+    expect((await screen.findAllByText(/^Ficha publicada \(v2\)/)).length).toBeGreaterThan(0)
+    expect(crucifixo(await studentPlan(plain.studentId))).toBe(before)
+  })
+
+  it('sem alunos usando: publica direto, sem perguntar', async () => {
+    const { user } = await openEditor('/fichas/tpl_home/editar')
+    const first = within(screen.getByRole('region', { name: /^Exercícios de / })).getAllByRole('article')[0]!
+    await user.click(within(first).getByRole('button', { name: /^Aumentar Séries válidas/ }))
+    await user.click(screen.getByRole('button', { name: 'Publicar' }))
+    expect((await screen.findAllByText(/^Ficha publicada \(v2\)/)).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('nada para publicar: botão desativado', async () => {
+    await openEditor()
+    expect(screen.getByRole('button', { name: 'Publicar' })).toBeDisabled()
+  })
+
+  it('ficha nova (rascunho): sem Atribuir; ficha do aluno: sem Publicar', async () => {
+    const created = await (await fetch('/api/coach/plans', { method: 'POST' })).json()
+    const { user } = await openEditor(`/fichas/${created.id}/editar`)
+    expect(screen.getByRole('button', { name: 'Publicar' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Mais opções da ficha' }))
+    expect(screen.queryByRole('menuitem', { name: 'Atribuir a alunos' })).not.toBeInTheDocument()
+  })
+
+  it('ficha do aluno não tem Publicar', async () => {
+    await openEditor('/fichas/plan_hipertrofia_b2/editar?aluno=stu_renato')
+    expect(screen.queryByRole('button', { name: 'Publicar' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Salvo' })).toBeInTheDocument()
   })
 })
 
