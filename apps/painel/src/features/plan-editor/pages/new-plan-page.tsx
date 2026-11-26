@@ -11,7 +11,7 @@ export default function NewPlanPage() {
   const started = useRef(false)
   const { mutate } = create
 
-  const start = () => mutate(undefined, { onSuccess: (t) => navigate(`/fichas/${t.id}`, { replace: true }) })
+  const start = () => mutate(undefined, { onSuccess: (t) => navigate(`/fichas/${t.id}/editar`, { replace: true }) })
   useEffect(() => {
     if (started.current) return // o StrictMode roda o efeito duas vezes no dev
     started.current = true

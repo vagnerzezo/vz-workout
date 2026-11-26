@@ -45,7 +45,7 @@ function dayStats(day: WorkoutDay, multiplier: number) {
 type LibraryTarget = { mode: 'add' } | { mode: 'swap'; itemId: string; name: string }
 
 /**
- * /fichas/:id — editor de um modelo. Com `?aluno=` edita a cópia daquele aluno (o link do perfil);
+ * /fichas/:id/editar — editor de um modelo. Com `?aluno=` edita a cópia daquele aluno (o link do perfil);
  * `?treino=` abre num dia. A ficha fica em rascunho na tela até "Salvar".
  */
 export default function PlanEditorPage() {

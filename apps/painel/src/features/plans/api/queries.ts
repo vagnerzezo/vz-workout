@@ -10,9 +10,9 @@ export function usePlans() {
 }
 
 /** Respostas 204: sem corpo para validar. */
-async function post(path: string, body?: unknown) {
+async function post(path: string, body?: unknown, method = 'POST') {
   const res = await fetch(`/api${path}`, {
-    method: 'POST',
+    method,
     credentials: 'include',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
@@ -28,6 +28,10 @@ function useRefreshPlans<V, R>(fn: (vars: V) => Promise<R>) {
 export const useDuplicatePlan = () => useRefreshPlans((id: string) => api(`/coach/plans/${id}/duplicate`, PlanTemplateSummary, { method: 'POST' }))
 export const useArchivePlan = () => useRefreshPlans((id: string) => post(`/coach/plans/${id}/archive`))
 export const useUnarchivePlan = () => useRefreshPlans((id: string) => post(`/coach/plans/${id}/unarchive`))
+/** Despublicar: sai do "Atribuir"; quem já tem continua com a cópia. */
+export const useUnpublishPlan = () => useRefreshPlans((id: string) => post(`/coach/plans/${id}/unpublish`))
+/** Só modelo sem alunos usando (a API devolve 409 se houver). */
+export const useDeletePlan = () => useRefreshPlans((id: string) => post(`/coach/plans/${id}`, undefined, 'DELETE'))
 
 /** Atribuir muda a vigência da ficha dos alunos: a carteira (lista, dashboard) também recarrega. */
 export function useAssignPlan() {

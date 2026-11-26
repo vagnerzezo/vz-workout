@@ -7,7 +7,7 @@ import { renderApp } from '../../../test/render-app'
 
 const PPL = 'Hipertrofia — Push/Pull/Legs + Upper/Lower'
 
-async function openEditor(path = '/fichas/tpl_ppl') {
+async function openEditor(path = '/fichas/tpl_ppl/editar') {
   const user = userEvent.setup()
   const utils = renderApp(path)
   await screen.findByRole('tablist', { name: 'Dia' }, { timeout: 3000 })
@@ -107,7 +107,7 @@ describe('Editor de ficha (celular)', () => {
     await user.click(screen.getByRole('link', { name: 'Voltar para fichas de treino' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Sair sem salvar?' })
     await user.click(within(dialog).getByRole('button', { name: 'Continuar editando' }))
-    expect(router.state.location.pathname).toBe('/fichas/tpl_ppl')
+    expect(router.state.location.pathname).toBe('/fichas/tpl_ppl/editar')
 
     await user.click(screen.getByRole('link', { name: 'Voltar para fichas de treino' }))
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sair sem salvar' }))
@@ -115,7 +115,7 @@ describe('Editor de ficha (celular)', () => {
   })
 
   it('ficha do aluno: abre no dia do link e o app do aluno recebe ao salvar', async () => {
-    const { user } = await openEditor('/fichas/plan_hipertrofia_b2?aluno=stu_renato&treino=day_c')
+    const { user } = await openEditor('/fichas/plan_hipertrofia_b2/editar?aluno=stu_renato&treino=day_c')
     expect(dayTab(/C · Legs/)).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('link', { name: 'Voltar para o aluno' })).toHaveAttribute('href', '/alunos/stu_renato?aba=treino')
     await user.click(screen.getByRole('button', { name: 'Diminuir Séries válidas de Cadeira adutora' }))
@@ -130,7 +130,7 @@ describe('Editor de ficha (celular)', () => {
   it('nova ficha: cria um modelo vazio e abre o editor', async () => {
     const { router } = renderApp('/fichas/nova')
     expect(await screen.findByRole('heading', { level: 1, name: 'Nova ficha' }, { timeout: 3000 })).toBeInTheDocument()
-    expect(router.state.location.pathname).toMatch(/^\/fichas\/tpl_\d+$/)
+    expect(router.state.location.pathname).toMatch(/^\/fichas\/tpl_\d+\/editar$/)
     expect(screen.getByText('Nenhum exercício neste dia.')).toBeInTheDocument()
   })
 })

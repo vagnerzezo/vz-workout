@@ -1,22 +1,48 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
-import { CoachStudentPlan, Exercise, PlanTemplate, PlanTemplateSummary, StudentDetail, type WorkoutPlan } from '@workspace/core'
+import { CoachStudentPlan, Exercise, PlanTemplate, PlanTemplateSummary, PlanVersions, PublishResult, RestoreResult, StudentDetail, type PublishPlan, type WorkoutPlan } from '@workspace/core'
 import { api } from '../../../shared/api/client'
 import { studentPlanKey, studentProfileKeys } from '../../student-profile/api/queries'
 import { planKeys } from '../../plans/api/queries'
+import { refreshPortfolio } from '../../students/api/queries'
 
 /** A biblioteca muda pouco durante a edição. */
 export function useExercises() {
   return useQuery({ queryKey: ['exercises'], queryFn: () => api('/coach/exercises', z.array(Exercise)), staleTime: 5 * 60_000 })
 }
 
-const templateKey = (id: string) => [...planKeys.all, id] as const
+export const templateKey = (id: string) => [...planKeys.all, id] as const
 
 export function useTemplate(id: string, enabled: boolean) {
   return useQuery({ queryKey: templateKey(id), enabled, queryFn: () => api(`/coach/plans/${id}`, PlanTemplate) })
 }
 
-/** Salva o modelo inteiro; a lista de fichas (nome, divisão) recarrega. */
+/** Publicar: o rascunho vira versão; com updateStudents, as cópias sem ajuste mudam (perfil e carteira recarregam). */
+export function usePublishPlan(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: PublishPlan) => api(`/coach/plans/${id}/publish`, PublishResult, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: planKeys.all }), qc.invalidateQueries({ queryKey: ['student'] }), refreshPortfolio(qc)]),
+  })
+}
+
+export function usePlanVersions(id: string, enabled: boolean) {
+  return useQuery({ queryKey: [...templateKey(id), 'versions'], enabled, queryFn: () => api(`/coach/plans/${id}/versions`, PlanVersions) })
+}
+
+/** Voltar para uma versão: vira o rascunho (a publicada não muda). */
+export function useRestoreVersion(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (version: number) => api(`/coach/plans/${id}/versions/${version}/restore`, RestoreResult, { method: 'POST' }),
+    onSuccess: (r) => {
+      qc.setQueryData(templateKey(id), r.template)
+      return qc.invalidateQueries({ queryKey: planKeys.all, exact: true })
+    },
+  })
+}
+
+/** Salva o rascunho do modelo; a lista de fichas recarrega. */
 export function useSaveTemplate(id: string) {
   const qc = useQueryClient()
   return useMutation({

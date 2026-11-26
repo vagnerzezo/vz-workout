@@ -70,7 +70,7 @@ function SetChips({ warmup, prep, working }: { warmup: number; prep: number; wor
 function DayDetail({ studentId, planId, day, library }: { studentId: string; planId: string; day: WorkoutDay; library: Library }) {
   const remove = useRemoveExercise(studentId)
   const [toRemove, setToRemove] = useState<{ itemId: string; name: string } | null>(null)
-  const editor = `/fichas/${planId}?aluno=${studentId}&treino=${day.id}`
+  const editor = `/fichas/${planId}/editar?aluno=${studentId}&treino=${day.id}`
 
   return (
     <section aria-labelledby="treino-aberto" className={cn(cardClass, 'gap-4')}>
@@ -289,7 +289,7 @@ export function WorkoutTab({ studentId }: { studentId: string }) {
               <ul className="flex flex-col gap-2">{drafts.map(dayRow)}</ul>
             </>
           )}
-          <Link to={`/fichas/${plan.id}?aluno=${studentId}`} className={cn(buttonVariants({ variant: 'outline', className: 'h-10 font-bold' }))}>
+          <Link to={`/fichas/${plan.id}/editar?aluno=${studentId}`} className={cn(buttonVariants({ variant: 'outline', className: 'h-10 font-bold' }))}>
             Abrir ficha no editor
           </Link>
           <div className="flex flex-col gap-2 border-t border-[#22252b] pt-3">
@@ -320,7 +320,7 @@ export function WorkoutTab({ studentId }: { studentId: string }) {
             onVisible={(v) => setVisible(d, v)}
           />
         ))}
-        <Link to={`/fichas/${plan.id}?aluno=${studentId}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg', className: 'font-bold' }))}>
+        <Link to={`/fichas/${plan.id}/editar?aluno=${studentId}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg', className: 'font-bold' }))}>
           Abrir editor completo
         </Link>
       </div>

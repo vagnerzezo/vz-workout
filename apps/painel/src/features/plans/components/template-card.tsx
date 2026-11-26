@@ -24,13 +24,14 @@ type TemplateCardProps = {
 /** Card do modelo. Desktop: números em três colunas e "Atualizada em"; celular: "atualizada há…" (canvas). */
 export function TemplateCard({ template: t, now, onAssign, onDuplicate, onArchive, onUnarchive }: TemplateCardProps) {
   const navigate = useNavigate()
-  const editor = `/fichas/${t.id}`
+  const view = `/fichas/${t.id}`
+  const editor = `${view}/editar`
   const chip = 'flex h-6 items-center rounded-full px-2.5 text-[11px]'
   return (
     <article aria-labelledby={`ficha-${t.id}`} className="flex flex-col gap-3 rounded-[18px] border bg-card p-3.5 lg:gap-3.5 lg:rounded-[20px] lg:p-4.5">
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-1">
-          <Link id={`ficha-${t.id}`} to={editor} className="rounded text-[15px] leading-[1.3] font-extrabold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:text-base">
+          <Link id={`ficha-${t.id}`} to={view} className="rounded text-[15px] leading-[1.3] font-extrabold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:text-base">
             {t.name}
           </Link>
           <span className="text-xs text-muted-foreground">{t.split}</span>
